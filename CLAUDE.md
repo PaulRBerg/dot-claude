@@ -2,8 +2,9 @@
 
 ## Instruction Source
 
-Shared global instructions are in `~/.agents/AGENTS.md`. Its commit hook syncs `~/.codex/AGENTS.md` and
-`~/.claude/CLAUDE.md`. Do not edit those copies by hand.
+Edit shared global instructions in `~/.agents/AGENTS.md`. Its commit hook syncs `~/.codex/AGENTS.md` and
+`~/.claude/CLAUDE.md`. When onboarding another harness that does not load the canonical file, copy it to the harness's
+documented global instruction path. Treat all such copies as generated.
 
 ## Coordination and Commit Tools
 
