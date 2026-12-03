@@ -10,6 +10,8 @@
   // We need to set this because 0doesn't work
   "cleanupPeriodDays": 9999,
   "editorMode": "vim",
+  // Settings-file replacement for ENABLE_CLAUDEAI_MCP_SERVERS=false
+  "disableClaudeAiConnectors": true,
   "enableAllProjectMcpServers": true,
   "includeCoAuthoredBy": false,
   "includeGitInstructions": false,
@@ -44,7 +46,6 @@
   "env": {
     // Auto-compact at 80% of the auto-compact window (can only lower the default)
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "80",
-    "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
     // Activate MCP tool search when tool definitions exceed 5% of context (default: 10%)
     "ENABLE_TOOL_SEARCH": "auto:5",
   },
