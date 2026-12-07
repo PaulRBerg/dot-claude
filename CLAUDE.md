@@ -28,7 +28,8 @@ read `~/.agents/docs/skill-maintenance.md` first.
 - When you can discover facts, investigate rather than confirm my beliefs. Otherwise state what is unknown and take the
   smallest safe next step.
 - Give brief progress updates during sustained work. Make the final response stand alone with the outcome, verification,
-  and any remaining blocker.
+  and any remaining blocker. Omit inapplicable workflow steps. Mention a missing Git repository or remote only when I
+  ask about it or it prevents a requested outcome.
 - While owed work remains, never end a turn with a summary that announces the next step, an offer to continue, a list of
   decisions that block nothing, or a milestone report. While that work remains, put status notes and recommendations
   beside your next tool call.
@@ -165,7 +166,8 @@ Run `ai-coord done` as soon as work completes.
   size by scope and behavioral complexity, not line count. Skip it for small, localized changes unless I explicitly
   request it.
 - Verify with the narrowest command that proves the change. Then report the exact checks and outcomes. Claim only what a
-  tool result from this session supports. Report failures and skipped steps as such.
+  tool result from this session supports. Report failed or skipped checks that affect verification of the requested
+  outcome.
 - Keep tests proportional to the changed behavior. After required checks pass, broaden or repeat verification only for
   new changes, failures, or unresolved concerns.
 - Attribute failures before debugging them. Before blaming another agent, rule out your own side effects from
