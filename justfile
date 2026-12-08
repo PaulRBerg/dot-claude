@@ -36,7 +36,7 @@ default:
     @just --list
 
 # Install all dependencies for .claude
-install:
+@install:
     bun install
     uv sync --all-extras --dev
     just install-utils
