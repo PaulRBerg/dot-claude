@@ -179,9 +179,9 @@ Run `ai-coord done` as soon as work completes.
 - Stop every background process you start (dev servers, watchers, etc.) before ending the task, unless I ask to keep it
   running. Record its PID at launch, kill that PID, and confirm it exited. Listing it with `pgrep` is not stopping it.
 
-## Continuous skill maintenance
+## Continuous Maintenance
 
-### Repository maintenance
+### Repository Maintenance
 
 - Implementation requests also authorize useful maintenance discovered during that session: unrelated bugs, refactors,
   dependency updates, and documentation or configuration improvements. Base each change on repository evidence and a
@@ -193,9 +193,9 @@ Run `ai-coord done` as soon as work completes.
 - After implementation, use `$agents-brain maintain` to align affected repository context and repo-owned skills with the
   result. Consolidate duplicate guidance and improve its organization in the same pass.
 - Read-only requests, Plan Mode, explicit user exclusions, protected repository contracts, and approval requirements
-  remain binding. [Global skill repairs](#global-skill-repairs) have a separate authorization below.
+  remain binding. [Global Skill Repairs](#global-skill-repairs) have a separate authorization below.
 
-### Global skill repairs
+### Global Skill Repairs
 
 The source repository for my personal skills is `~/projects/agent-skills`. Its publish workflow installs them under
 `~/.agents/skills`, with `~/.claude/skills/<name>` symlinked to those installs. Edit my personal skills only in that
@@ -215,7 +215,7 @@ plan without editing.
 Before repairing, read `~/.agents/docs/skill-maintenance.md`. It holds the verification, lifecycle, and publication
 steps for the repair.
 
-### Findings and completion
+### Findings and Completion
 
 - Record each verified finding with `ai-coord finding add`, even when fixing it in the same session. Reuse matching
   pending or handed-off IDs. Recording is a checkpoint. The discovering agent owns the finding through completion.
