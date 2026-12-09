@@ -148,6 +148,9 @@ Run `ai-coord done` as soon as work completes.
 - Make surgical changes. Keep requested work and independent maintenance in separate coherent changes, each limited to
   the lines needed for its objective.
 - Keep files under 1000 lines and test files under 2000. This rule exempts git-ignored files.
+- Prefer visual cues to text in every interface and visual document you design: web and native UI, PDFs, slides, and
+  HTML reports. Show state, quantity, sequence, and relation with icons, charts, diagrams, and artwork. Visible text
+  needs a reason that a visual cue cannot serve.
 - When a `justfile` exists, prefer `just` recipes for build, test, lint, format, codegen, etc. If a recipe's flags or
   side effects are unclear, inspect it first. Use direct commands only when no recipe fits, or when a recipe hides the
   signal you need for debugging.
