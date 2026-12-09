@@ -95,9 +95,9 @@ Use `ai-coord status` for optional diagnostics when blocked, or add `--all` for 
 For a task that writes in two or more Git roots, acquire one `ai-coord bundle start '<label>' '<absolute-path>'...`
 claim with absolute paths instead. Ordinary `start` cannot add or move claims across roots.
 
-- On blocked or dirty-settling results, run `ai-coord wait` and continue independent work. Claude sessions also receive
-  a background waker. Every wake still requires a fresh `start` returning `READY`. Never use manual sleep/retry loops.
-  Never abandon authorized work because a timer expired. Diagnose stale blockers promptly.
+- On blocked or dirty-settling results, continue independent work. Run `ai-coord wait` unless the printed guidance
+  leaves the wake to the Claude background waker. Every wake still requires a fresh `start` returning `READY`. Never use
+  manual sleep/retry loops. Never abandon authorized work because a timer expired. Diagnose stale blockers promptly.
 - If `start` expands active work and reports `update-unknown:dirty-settling`, re-run the same `start` after the settle
   time that it prints. `ai-coord wait` does not recheck a pending expansion.
 - When blocking or blocked, contact holders with `ai-coord msg`. When prompted, check `ai-coord inbox` and acknowledge
@@ -127,8 +127,7 @@ Run `ai-coord done` as soon as work completes.
 
 ### Commits and Pushes
 
-- I may commit and push while you work. Do not be surprised by commits you did not author. Unless I ask, do not revert
-  or amend them.
+- I may commit and push while you work. Unless I ask, do not revert or amend commits you did not author.
 - Stage and commit only files you edited this session. Do not run tree-wide git commands that sweep other agents'
   uncommitted work.
 - Exception: in `~/.claude`, `~/.codex`, `~/.agents`, and `~/.omp`, agents and daily maintenance may automatically
