@@ -1,64 +1,25 @@
 # Hooks
 
-Custom event-driven automation hooks for Claude Code. These hooks extend Claude's behavior by responding to specific
-events during execution.
+Edit [settings/hooks.jsonc](../settings/hooks.jsonc) to change events, matchers, commands or timeouts. Follow the
+[settings workflow](../README.md#settings) to check for drift and regenerate `settings.json`.
 
-## Overview
+The Python hooks live here. Install the external
+[toolkit CLIs](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit) for notifications and coordination. Herdr
+manages `herdr-agent-state.sh` and overwrites it on updates. Keep its `SessionStart` command verbatim so Herdr
+recognizes the integration.
 
-Several hooks provide event-driven automation across different Claude Code events:
+## 1. ai-notify
 
-- **ai-notify** - Desktop notifications for events (All events, optional)
-- **copy_prompt_to_clipboard** - Copy filtered interactive CLI prompts to the macOS clipboard (UserPromptSubmit)
-- **agent presence context line** - Show other agents, finding counts, and the scope-acquisition reminder in the prompt
-  context (UserPromptSubmit)
-- **add_plan_frontmatter** - Add YAML frontmatter to plan files (PostToolUse)
-- **guard_rm** - Deny recursive `rm` of system, home-level, and git repository directories (PreToolUse)
-- **git_guard** - Deny shared-worktree git sweeps and ask before force pushes, in any option order (PreToolUse)
-- **command_guard** - Deny system-level commands such as `sudo`, `dd`, and `kill -9` (PreToolUse)
-- **path_guard** - Deny reads and edits of secrets and user-owned files (PreToolUse)
-- **enable_computer_use** - Enable the built-in `computer-use` MCP server for the session's project (SessionStart)
-- **ai-coord** - Track lifecycle and presence across Claude Code and Codex
+[ai-notify](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit/notify) tracks the active prompt on
+`UserPromptSubmit`. Its notification preferences control which desktop alerts you see.
 
-## Hook Events
+- `PreToolUse` matches `AskUserQuestion` when Claude asks a question.
+- `Elicitation` reports an MCP server's request for input.
+- `Notification` tracks waiting state and reports actionable input and quota alerts.
+- `Stop` and `StopFailure` report turn completion and failure.
 
-Hooks can respond to events like these:
-
-- **UserPromptSubmit** - User submits a prompt
-- **PreToolUse** - Before a tool is executed
-- **PostToolUse** - After a tool has executed
-- **PermissionRequest** - Permission requested for an action
-- **Notification** - Claude sends a notification
-- **Stop** - Session ends or is interrupted
-
-## 1. ai-notify (All Events) - Optional
-
-Desktop notifications for Claude Code events via
-[ai-notify](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit/notify).
-
-### Monitored Events
-
-- **UserPromptSubmit** - When you submit a prompt
-- **PreToolUse** (`AskUserQuestion` matcher) - When Claude asks you a question
-- **Notification** - When Claude sends a notification, including a permission prompt
-- **Stop** - When session ends or is interrupted
-- **StopFailure** - When the session stops on a failure
-
-`PermissionRequest` is deliberately not hooked: a hook on that event with any matcher makes Claude Code ignore
-`CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` (see [guard_rm](#5-guard_rm-pretooluse-bash)).
-
-### Prerequisites
-
-See [ai-notify repository](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit/notify) for installation
-instructions.
-
-### Features
-
-- Desktop notifications for important events
-- Configurable notification preferences
-- Works system-wide across all Claude Code sessions
-
-See the [ai-notify repository](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit/notify) for setup
-instructions and configuration options.
+Registering `PermissionRequest` would restore prompts for dangerous removals. See
+[guard_rm](#5-guard_rm-pretooluse-bash).
 
 ## 2. copy_prompt_to_clipboard (UserPromptSubmit)
 
@@ -79,33 +40,28 @@ identical to typed input.
 - Set `CLAUDE_CLIP_DEBUG=1` to append raw stdin to `UserPromptSubmit/.debug.jsonl` for a one-shot check of how a paste
   is represented.
 
-## 3. agent presence context line (UserPromptSubmit)
+## 3. ai-coord
 
-Injects a compact line such as:
+[ai-coord](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit/coord) tracks session and subagent lifecycle
+across Claude Code and Codex. The Claude hooks also run a background waker after Bash calls matching `ai-coord start *`
+on both `PostToolUse` and `PostToolUseFailure`.
+
+On `UserPromptSubmit`, the CLI can add a presence line to the prompt context.
 
 ```text
 ai-coord: Findings: pending=1; triaging=0; handed-off=0. Peers: 2; queued work: 1; unread messages: 1. Acquire scopes with `ai-coord start` before the first edit.
 ```
 
-It is built from up to three fragments, in this order:
+The line can show finding counts, peers, queued work, unread messages, pending recommendations and coordination waiver
+changes. If another session has active or queued work, or changes have no owner, the CLI adds a scope reminder when
+space permits. It collapses whitespace, strips control characters and caps the line at 200 characters. Only counts
+appear for findings to prevent their text from injecting instructions.
 
-- `Findings: pending=N; triaging=N; handed-off=N.` when the repository has any recorded findings
-- `Peers: N; queued work: N; unread messages: N.` when other sessions share the repository, work is queued, or messages
-  are unread
-- The reminder ``Acquire scopes with `ai-coord start` before the first edit.`` when the coordination gate applies
-  (another session has active or queued work, or uncommitted changes belong to no claim) and the line still fits
+## 4. add_plan_frontmatter (PostToolUse, `Write`)
 
-The line is sanitized before it reaches the prompt context: whitespace is collapsed, control characters are stripped,
-and the whole line is capped at 200 characters.
-
-Findings are represented only by state counts; their text is never injected, by design, as a prompt-injection guard. The
-hook is silent when there are no findings, peers, queued work, unread messages, or gate reminder, and on any error.
-Claude Code and Codex both invoke the installed `ai-coord` CLI for lifecycle and presence updates.
-
-## 4. add_plan_frontmatter (PostToolUse)
-
-Intercepts Write tool executions and adds YAML frontmatter (metadata such as the creation timestamp and git branch) to
-plan files in any `.claude/plans/` directory — both `~/.claude/plans/` and project-local ones. See
+After a `Write`, the hook prepends YAML to `.md` files anywhere under a resolved `.claude/plans/` directory, including
+home and project plans. It skips files that already start with `---`. The header records the UTC creation time, plan
+path, project directory, session ID and Git branch when available. See
 [claude-code#12378](https://github.com/anthropics/claude-code/issues/12378).
 
 ## 5. guard_rm (PreToolUse, `Bash`)
@@ -118,7 +74,7 @@ environment only, and ignores it when any of these holds:
 - a `PermissionRequest` hook is registered
 - a `PreToolUse` hook answers `ask` for a removal
 
-So these guards (sections 5, 6, 8, and 9) replace permission rules, and each answers `deny`. A startup line that says
+The four `PreToolUse` guards replace permission rules. A guarded removal must return `deny`. A startup line that says
 the variable `has no effect in this session` means one of the conditions above is back.
 
 With the built-in prompt off, guard_rm denies a recursive `rm` of:
@@ -129,8 +85,9 @@ With the built-in prompt off, guard_rm denies a recursive `rm` of:
 - the whole contents of any of these through a `*` or `.*` glob, such as `repo/*`
 - a path under an unset variable that lands on one of these when the variable is empty, such as `"$DIR"/*`
 
-Every other `rm` runs unprompted. A denial cannot be approved from a prompt: Claude narrows the path or asks you to run
-the command.
+The repository check looks for a `.git` directory. Linked worktrees and submodules with a `.git` file skip that check.
+Other removals can run unprompted. A denial has no approval prompt. Claude must narrow the path or ask you to run the
+command.
 
 It tracks `cd` and plain assignments within the command and expands `~`, environment variables, `$(pwd)`, and globs.
 `xargs rm`, `find -delete`, and other command substitutions pass through unchecked, so it guards against mistakes, not
@@ -141,21 +98,21 @@ adversarial commands.
 This hook parses every git invocation in a Bash command, including compound commands, `$(...)`, wrappers such as `env`,
 and `bash -c` scripts, and checks its options in any order:
 
-- denies bare `git stash` and stash push/save/clear, `git add -A`/`--all`/`.`/pathless `-u`, `git commit -a`/`--all`,
-  `git checkout .`, `git restore .`, `git reset --hard`, `git clean`, and autostash on pull, rebase, or merge;
+- denies bare `git stash` and stash push/save/clear, `git add -A`/`--all`/`.`/pathless `-u`,
+  `git commit -a`/`--all`/`.`, `git checkout .`, `git restore .`, `git reset --hard`, `git clean`, and autostash on
+  pull, rebase, or merge.
 - asks before any force push, including `git -C repo push --force` and `+refspec` pushes.
 
-`git stash list`/`show`/`pop` stay usable. Heredoc bodies are skipped unless they feed a shell, and a command that
-cannot be lexed as a whole is checked line by line. That parsing lives in `shell_commands.py`, which all four guards
-share.
+`git stash list`/`show`/`pop` stay usable. All four guards use `shell_commands.py` to parse commands and
+`hook_output.py` to report decisions. The parser skips heredocs unless they feed a shell. If it cannot parse a whole
+script, it checks one line at a time.
 
 ## 7. enable_computer_use (SessionStart, `startup`)
 
-The built-in `computer-use` MCP server is off until a project lists it in `~/.claude.json` →
-`projects[<path>].enabledMcpServers`, which `/mcp` writes one project at a time. No settings.json key enables it
-globally. This hook adds the entry for the session's project (git root, else cwd), and the CLI picks up the change. It
-skips projects the CLI has not recorded yet, so a brand-new project gets it from its second session. Backfill every
-known project with `hooks/SessionStart/enable_computer_use.py --all`.
+The hook enables the built-in `computer-use` MCP server in `~/.claude.json` under `projects[<path>].enabledMcpServers`,
+the per-project list that `/mcp` updates. It uses the nearest Git root or the resolved working directory. Creating a
+partial entry would shadow Claude's defaults, so a new project waits until a later startup after Claude has recorded it.
+To backfill every known project, run `hooks/SessionStart/enable_computer_use.py --all` from the repository root.
 
 ## 8. command_guard (PreToolUse, `Bash`)
 
@@ -178,47 +135,14 @@ checks the path a file tool names, the directory Grep and Glob search, and in Ba
 It does not see a command that reads files without naming them, such as `grep -r pattern .`. Unlike the `Read` deny
 rules it replaces, it does not filter `@file` mentions or the results of a Grep or Glob over a parent directory.
 
-## Development
+## Testing and troubleshooting
 
-### Testing Hooks
+From the repository root, run `just test-hooks` for hooks or `just test` for the whole suite. To isolate one hook, use a
+pytest filter such as `just test-hooks -k add_plan_frontmatter`.
 
-Run hook tests with pytest:
-
-```bash
-# Run all tests
-just test
-
-# Run hook tests specifically
-just test-hooks
-```
-
-## Troubleshooting
-
-### Hook Not Firing
-
-1. Check hook is enabled in `settings/hooks.jsonc`
-2. Verify hook script is executable: `ls -la hooks/*/your-hook`
-3. Check hook output in Claude Code logs
-4. Test hook independently: `python hooks/<Event>/<hook>.py`
-
-### Permission Errors
-
-Hooks must be executable:
-
-```bash
-chmod +x hooks/**/*.py
-```
-
-### Optional Dependencies Missing
-
-Hooks with optional dependencies (ai-notify) gracefully degrade if dependencies are unavailable. Check installation:
-
-```bash
-which ai-notify
-```
-
-## Resources
-
-- [ai-notify](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit/notify)
-- [Claude Code Hooks Documentation](https://docs.anthropic.com/en/docs/claude-code/hooks) - Official Anthropic
-  documentation
+1. Check the event and matcher in [settings/hooks.jsonc](../settings/hooks.jsonc) and run `just settings-drift`.
+2. Check Claude Code's logs for the hook output. Compare the input with the
+   [Claude Code hooks reference](https://code.claude.com/docs/en/hooks).
+3. For an external command, check `command -v ai-notify` or `command -v ai-coord` in the launch environment.
+4. For a directly executed script, check its mode with `ls -l`. Restore execute permission on that script alone, for
+   example `chmod +x hooks/PostToolUse/add_plan_frontmatter.py`. Tests and imported helpers need no execute bit.

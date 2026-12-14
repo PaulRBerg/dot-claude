@@ -103,23 +103,9 @@ MCP servers are user-scope entries in `~/.claude.json` (currently `chrome-devtoo
 
 ### Hooks
 
-Hooks provide event-driven Claude Code automation. See [hooks/README.md](hooks/README.md).
-
-Active hooks from `settings/hooks.jsonc`:
-
-- **add_plan_frontmatter.py**: add YAML frontmatter to plan files (`PostToolUse`)
-- **ai-coord**: agent coordination via the external
-  [ai-coord](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit/coord) CLI (`PostToolBatch`, `PostToolUse`,
-  `PostToolUseFailure`, `SessionEnd`, `SessionStart`, `Stop`, `SubagentStart`, `SubagentStop`, `UserPromptSubmit`)
-- **ai-notify**: desktop notifications via the external
-  [ai-notify](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit/notify) CLI (`Notification`, `PreToolUse`,
-  `Stop`, `StopFailure`, `UserPromptSubmit`)
-- **command_guard.py**: deny system-level commands such as `sudo`, `dd`, and `kill -9` (`PreToolUse`)
-- **copy_prompt_to_clipboard.py** copies filtered interactive CLI prompts to the macOS clipboard (`UserPromptSubmit`)
-- **git_guard.py**: deny shared-worktree git sweeps and ask before force pushes, with options in any order
-  (`PreToolUse`)
-- **guard_rm.py**: deny recursive `rm` of system, home-level, and git repository directories (`PreToolUse`)
-- **path_guard.py**: deny reads and edits of secrets and user-owned files (`PreToolUse`)
+[settings/hooks.jsonc](settings/hooks.jsonc) defines the events, matchers, commands and timeouts. See the
+[hook guide](hooks/README.md) for guard limits, plan metadata, clipboard filtering, project startup, notifications and
+coordination.
 
 ### Plugins
 
