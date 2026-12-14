@@ -21,4 +21,5 @@ evidence.
 
 Read `references/writing-great-skills.md` before restructuring the survivor. Read `references/asd-ste100.md` completely
 before writing agent-facing prose, and apply its review. In the report, map every previously supported outcome to its
-place in the survivor.
+place in the survivor. For bundled scripts, including unchanged scripts that move to the survivor, follow
+`references/script-standards.md`.

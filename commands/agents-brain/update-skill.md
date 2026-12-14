@@ -21,6 +21,6 @@ the repository has no such lifecycle, report those changes as recommendations.
 
 When the change creates or rewrites skill instructions, read the prompting guides as SKILL.md requires and use
 `references/writing-great-skills.md`. Read `references/asd-ste100.md` completely before writing agent-facing prose, and
-apply its review.
+apply its review. For authorized script additions, changes, or moves, follow `references/script-standards.md`.
 
 If the guard rail excludes the skill, make no writes and report the source catalog that owns it.

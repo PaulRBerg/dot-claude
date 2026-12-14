@@ -17,4 +17,5 @@ Before writing or changing agent-facing prose, read the skill's `references/asd-
 STE-based profile during writing. Complete its meaning and style review before finishing.
 
 Load `references/create-docs.md` for context creation or regeneration. Load `references/maintain-skills.md` for
-task-backed skill lifecycle changes. Keep review and edits inside the selected repository scope.
+task-backed skill lifecycle changes. Keep review and edits inside the selected repository scope. For authorized script
+additions, changes, or moves, follow `references/script-standards.md`.
