@@ -3,18 +3,10 @@
 
 Sessions run in bypassPermissions mode with CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS
 set, which turns off Claude Code's own prompt for `rm` on critical paths. This PreToolUse
-hook is the remaining guard. It denies `rm -r` of:
+hook is the remaining guard. Repository protection skips temp, cache, and dependency
+directories. Submodules and linked worktrees stay removable because their `.git` is a file.
 
-- the filesystem root and system top-level directories such as `/usr` or `/Volumes/<drive>`;
-- the home directory, its visible top-level directories, and the dot-directories in
-  HOME_DOTDIRS;
-- a git repository root or its `.git` directory, outside temp, cache, and dependency
-  directories. Submodules and linked worktrees, whose `.git` is a file, stay removable;
-- the whole contents of any of these through a `*` or `.*` glob;
-- a path under an unset variable that lands on one of these when the variable is empty,
-  such as `"$DIR"/*`.
-
-Every other rm runs unprompted. A denial cannot be approved from a prompt: Claude narrows
+Allowed removals run unprompted. A denial cannot be approved from a prompt. Claude narrows
 the path or asks the user to run the command.
 
 The check is best-effort text parsing: it tracks `cd` and plain assignments within the
@@ -32,6 +24,7 @@ import tempfile
 from pathlib import Path, PurePath
 
 import shell_commands
+from hook_output import emit_decision
 
 GLOB_CHARS = set("*?[")
 # A basename that selects a directory's whole contents.
@@ -137,14 +130,13 @@ def find_denials(command: str, cwd: str | None) -> list[str]:
     variables = {**os.environ, "PWD": cwd or ""}
     command = command.replace("$(pwd)", "$PWD").replace("`pwd`", "$PWD")
     findings: list[str] = []
-    for words in shell_commands.walk_commands(command):
-        assignments = words[1:] if words[0] in DECLARATIONS else words
+    for raw, words in shell_commands.walk_commands(command):
+        assignments = raw[1:] if raw[0] in DECLARATIONS else raw
         if all(shell_commands.ASSIGNMENT.match(word) for word in assignments):
             for word in assignments:
                 name, _, value = word.partition("=")
                 variables[name] = substitute(value, variables)
             continue
-        words = shell_commands.unwrap(words)
         if words and words[0] in {"cd", "pushd", "popd"}:
             cwd = change_directory(words, cwd, variables) if words[0] == "cd" else None
             variables["PWD"] = cwd or "$"  # a lone `$` never resolves, so the path stays unknown
@@ -172,12 +164,7 @@ def main() -> int:
         + ". This guard cannot be approved from a prompt. Remove a narrower path, or ask the "
         "user to run the command themselves."
     )
-    output = {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": reason,
-    }
-    print(json.dumps({"hookSpecificOutput": output}))
+    emit_decision("deny", reason)
     return 0
 
 

@@ -4,14 +4,7 @@
 These were `permissions.deny` entries for Bash. A deny or ask rule for Bash in `settings/`
 brings back Claude Code's prompt for dangerous `rm` commands (see `settings/basics.jsonc`),
 so this PreToolUse hook enforces them instead. It checks every simple command in a shell
-script, including `sh -c` scripts and commands behind wrappers such as `env` or `timeout`:
-
-- privilege escalation and account changes: `sudo`, `doas`, `su`, `passwd`, `userdel`,
-  `usermod`;
-- disk and machine control: `dd`, `mkfs`, `reboot`, `shutdown`, `systemctl`;
-- process sweeps: `killall` and `kill -9`;
-- recursive `chmod` and `chown`;
-- `npm publish`.
+script, including `sh -c` scripts and commands behind wrappers such as `env` or `timeout`.
 
 It matches the program a command names, so it guards against mistakes, not against a
 command that hides the program behind `xargs`, `eval`, or an interpreter.
@@ -24,6 +17,7 @@ import sys
 from pathlib import PurePath
 
 import shell_commands
+from hook_output import emit_decision
 
 DENIED_PROGRAMS = {
     "dd": "writes raw blocks and can overwrite a disk",
@@ -43,11 +37,10 @@ RECURSIVE_OPTION = re.compile(r"-[A-Za-z]*R[A-Za-z]*|--recursive")
 SIGKILL = re.compile(r"(?:^| )-(?:s ?)?(?:SIG)?(?:9|KILL)(?: |$)")
 
 
-def denial(words: list[str]) -> str | None:
+def denial(words: list[str], inner: list[str]) -> str | None:
     """Return why one simple command is denied, or None to allow it."""
-    inner = shell_commands.unwrap(words)
-    wrappers = {PurePath(word).name for word in words[: len(words) - len(inner)]}
-    if "sudo" in wrappers:
+    wrappers = words[: len(words) - len(inner)]
+    if any(PurePath(word).name == "sudo" for word in wrappers):
         return DENIED_PROGRAMS["sudo"]
     if not inner:
         return None
@@ -67,8 +60,8 @@ def denial(words: list[str]) -> str | None:
 
 def command_denial(script: str) -> str | None:
     """Return the denial message for the first denied command in a shell script."""
-    for words in shell_commands.walk_commands(script):
-        reason = denial(words)
+    for words, inner in shell_commands.walk_commands(script):
+        reason = denial(words, inner)
         if reason:
             return (
                 f"Blocked: `{shlex.join(words)}` {reason}. This guard cannot be approved from "
@@ -84,12 +77,7 @@ def main() -> int:
     except AttributeError, KeyError, TypeError, ValueError:
         return 0
     if reason:
-        output = {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": reason,
-        }
-        print(json.dumps({"hookSpecificOutput": output}))
+        emit_decision("deny", reason)
     return 0
 
 

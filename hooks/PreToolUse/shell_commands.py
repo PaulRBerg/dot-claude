@@ -53,16 +53,13 @@ def split_commands(script: str) -> list[list[str]]:
 
 def strip_redirections(words: list[str]) -> list[str]:
     kept: list[str] = []
-    skip_next = False
-    for word in words:
-        if skip_next:
-            skip_next = False
-            continue
+    remaining = iter(words)
+    for word in remaining:
         match = REDIRECTION.match(word)
-        if match:
-            skip_next = not match.group(1)
-            continue
-        kept.append(word)
+        if not match:
+            kept.append(word)
+        elif not match.group(1):
+            next(remaining, None)  # Separate redirection target.
     return kept
 
 
@@ -73,8 +70,7 @@ def unwrap(words: list[str]) -> list[str]:
         word = words[index]
         if ASSIGNMENT.match(word) or word in KEYWORDS:
             index += 1
-        elif PurePath(word).name in WRAPPERS:
-            wrapper = PurePath(word).name
+        elif (wrapper := PurePath(word).name) in WRAPPERS:
             index += 1
             while index < len(words) and words[index].startswith("-"):
                 index += 2 if words[index] in WRAPPERS[wrapper] else 1
@@ -87,11 +83,12 @@ def unwrap(words: list[str]) -> list[str]:
 
 def shell_script(words: list[str]) -> str | None:
     """Return the ``-c`` script of a shell invocation such as ``bash -lc '...'``."""
-    for index, word in enumerate(words[1:], start=1):
+    remaining = iter(words[1:])
+    for word in remaining:
         if not word.startswith("-"):
             return None
         if not word.startswith("--") and word.endswith("c"):
-            return words[index + 1] if index + 1 < len(words) else None
+            return next(remaining, None)
     return None
 
 
@@ -111,8 +108,8 @@ def strip_heredocs(script: str) -> str:
     return "\n".join(kept)
 
 
-def walk_commands(script: str, depth: int = 0) -> Iterator[list[str]]:
-    """Yield the words of every simple command, descending into ``sh -c`` scripts.
+def walk_commands(script: str, depth: int = 0) -> Iterator[tuple[list[str], list[str]]]:
+    """Yield each command before and after unwrapping, descending into ``sh -c`` scripts.
 
     Heredoc bodies are skipped. A script that still cannot be lexed as a whole, such as
     one with an unbalanced quote, is lexed line by line and its unlexable lines are skipped.
@@ -128,8 +125,8 @@ def walk_commands(script: str, depth: int = 0) -> Iterator[list[str]]:
     for words in commands:
         if not words:
             continue
-        yield words
         inner = unwrap(words)
+        yield words, inner
         if depth < 3 and inner and PurePath(inner[0]).name in SHELLS:
             nested = shell_script(inner)
             if nested:

@@ -3,10 +3,7 @@
 
 These were `permissions.deny` entries for Read and Edit. A deny or ask rule for Read or Edit
 in `settings/` brings back Claude Code's prompt for dangerous `rm` commands (see
-`settings/basics.jsonc`), so this PreToolUse hook enforces them instead:
-
-- everything under the directories in SECRET_DIRS;
-- any file named in USER_FILES, in any directory.
+`settings/basics.jsonc`), so this PreToolUse hook enforces them instead.
 
 It checks the path a file tool names, the directory Grep and Glob search, and in Bash the
 operands of the file commands in FILE_COMMANDS plus redirection targets. Like the rules it
@@ -23,6 +20,7 @@ from collections.abc import Iterator
 from pathlib import PurePath
 
 import shell_commands
+from hook_output import emit_decision
 
 SECRET_DIRS = ("~/.ssh", "~/Drive/Secrets")
 USER_FILES = {"PROMPT.md", "TODO.md"}
@@ -65,8 +63,7 @@ def bash_paths(command: str) -> Iterator[str]:
     """Yield the paths a shell command reads or writes by name."""
     for target in REDIRECTION.findall(shell_commands.strip_heredocs(command)):
         yield target.strip("\"'")
-    for words in shell_commands.walk_commands(command):
-        words = shell_commands.unwrap(words)
+    for _, words in shell_commands.walk_commands(command):
         if words and PurePath(words[0]).name in FILE_COMMANDS:
             yield from (word for word in words[1:] if not word.startswith("-"))
 
@@ -91,12 +88,7 @@ def main() -> int:
     except KeyError, TypeError, ValueError, AttributeError:
         return 0
     if reason:
-        output = {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": f"Blocked: {reason}. Ask the user for what you need.",
-        }
-        print(json.dumps({"hookSpecificOutput": output}))
+        emit_decision("deny", f"Blocked: {reason}. Ask the user for what you need.")
     return 0
 
 

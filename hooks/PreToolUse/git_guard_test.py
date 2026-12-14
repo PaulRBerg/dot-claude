@@ -124,14 +124,25 @@ def run_hook(
     return capsys.readouterr().out
 
 
-def test_emits_deny_decision(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("command", "expected", "reason"),
+    [
+        ("git stash", "deny", "git stash list"),
+        ("git push origin main --force", "ask", "rewrites remote history"),
+    ],
+)
+def test_emits_permission_decision(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    expected: str,
+    reason: str,
 ) -> None:
-    output = json.loads(run_hook(monkeypatch, capsys, {"tool_input": {"command": "git stash"}}))
+    output = json.loads(run_hook(monkeypatch, capsys, {"tool_input": {"command": command}}))
     decision = output["hookSpecificOutput"]
     assert decision["hookEventName"] == "PreToolUse"
-    assert decision["permissionDecision"] == "deny"
-    assert "git stash list" in decision["permissionDecisionReason"]
+    assert decision["permissionDecision"] == expected
+    assert reason in decision["permissionDecisionReason"]
 
 
 def test_allows_silently(
