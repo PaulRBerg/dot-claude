@@ -115,7 +115,7 @@ Active hooks from `settings/hooks.jsonc`:
   [ai-notify](https://github.com/PaulRBerg/agent-skills/tree/main/toolkit/notify) CLI (`Notification`, `PreToolUse`,
   `Stop`, `StopFailure`, `UserPromptSubmit`)
 - **command_guard.py**: deny system-level commands such as `sudo`, `dd`, and `kill -9` (`PreToolUse`)
-- **copy_prompt_to_clipboard.py**: copy submitted prompts to the macOS clipboard (`UserPromptSubmit`)
+- **copy_prompt_to_clipboard.py** copies filtered interactive CLI prompts to the macOS clipboard (`UserPromptSubmit`)
 - **git_guard.py**: deny shared-worktree git sweeps and ask before force pushes, with options in any order
   (`PreToolUse`)
 - **guard_rm.py**: deny recursive `rm` of system, home-level, and git repository directories (`PreToolUse`)

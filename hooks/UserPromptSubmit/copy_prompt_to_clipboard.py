@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 """Copy user prompts to the macOS clipboard for Raycast history.
 
-This UserPromptSubmit hook copies user prompts to the system clipboard via
-``pbcopy`` so it surfaces in Raycast's clipboard history — a searchable log of
-what was asked. Raw prompts are noisy, so the text is sanitized first: Claude
-Code paste/image markers are normalized, fenced code blocks are dropped, and
-oversized pastes are collapsed to short markers.
+Only matching interactive CLI sessions qualify. Drop generated events and
+marked pastes before copying the remaining prose with compact provenance.
 
 UserPromptSubmit hooks inject *stdout* into the model context on exit 0, so this
 hook writes nothing to stdout — it only pbcopies as a side effect. Warnings go
@@ -19,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -28,31 +26,33 @@ from typing import Any
 # on PATH is just an `exec /usr/bin/pbcopy` shim anyway.
 PBCOPY = "/usr/bin/pbcopy"
 
-# Sanitization tunables (module-level for easy adjustment after live pastes).
-LONG_LINE_CHARS = 400  # A single line longer than this collapses to "[Pasted]".
-MAX_CHARS = 8000  # Whole prompt longer than this keeps a bounded head.
-MAX_LINES = 150  # Whole prompt with more lines than this keeps a bounded head.
+MAX_SESSION_BYTES = 64 * 1024
+LONG_LINE_CHARS = 400
+MAX_CHARS = 8000
+MAX_LINES = 150
 MIN_CHARS = 50  # Sanitized prompts shorter than this are too trivial to log.
 SHORT_ID_CHARS = 8  # Length of the short session/ref id in the provenance prefix.
 MAX_LABEL_CHARS = 32  # Max length of the repo label in the provenance prefix.
 
-# Claude Code's own placeholder markers for pasted text, images, and truncated
-# text. This mirrors the exact regex the live bundle uses to detect them.
-CC_MARKER_RE = re.compile(
-    r"\[(?:Pasted text|Image|\.\.\.Truncated text) #\d+(?: \+\d+ lines)?\.*\]"
+MARKER_RE = re.compile(
+    r"\[(?:Pasted|code|(?:Pasted text|Image|\.\.\.Truncated text) #\d+(?: \+\d+ lines)?\.*"
+    r"|Pasted Content [\d,]+ chars|codex-clipboard-[^\]\n]*\.png \d+x\d+)\]"
+)
+PASTE_BLOCK_RE = re.compile(
+    r'<pasted_content(?:\s+id="([^"\n]*)")?\s*>.*?(?:</pasted_content(?:\s+id="\1")?\s*>|\Z)',
+    re.DOTALL,
 )
 
-# A complete fenced code block: an opening fence (3+ backticks) through the
-# matching closing fence with the same backtick count.
+# Remove a fenced block through its matching closing fence.
 FENCE_RE = re.compile(
-    r"^[ \t]*(`{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$",
+    r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$",
     re.MULTILINE | re.DOTALL,
 )
 
 # An unterminated fence (e.g. a paste cut off mid-block): an opening fence
 # through end of input.
 UNTERMINATED_FENCE_RE = re.compile(
-    r"^[ \t]*`{3,}.*\Z",
+    r"^[ \t]*(?:`{3,}|~{3,}).*\Z",
     re.MULTILINE | re.DOTALL,
 )
 
@@ -67,11 +67,13 @@ METADATA_VALUE_RE = re.compile(r"[^A-Za-z0-9._/@:-]+")
 UUID_RE = re.compile(r"\b([0-9a-fA-F]{8})-[0-9a-fA-F-]{8,}\b")
 # Trailing repo name in a git remote URL (tolerates optional ".git" or slash).
 GIT_REMOTE_PATH_RE = re.compile(r"[:/]([^/:]+?)(?:\.git)?/?$")
-AGENT_NOTIFICATION_RE = re.compile(
+CLIPBOARD_PREFIX_RE = re.compile(
+    r"\A\s*\[repo:[^\]\n]+ (?:session|thread|ref):[^\]\n]+\]\s*", re.IGNORECASE
+)
+GENERATED_PROMPT_RE = re.compile(
     r"\A\s*"
-    r"(?:\[(?=[^\]\n]*\brepo:)(?=[^\]\n]*\b(?:session|thread|ref):)"
-    r"[^\]\n]+\]\s*)?"
-    r"<(?:subagent_notification|task-notification)(?=[\s>])",
+    r"(?:<(?:subagent_notification|task-notification|send_user_message_question_reply)(?=[\s>])"
+    r"|You are the unattended repair agent for Circadian\b)",
     re.IGNORECASE,
 )
 
@@ -86,31 +88,26 @@ SESSION_ID_KEYS = (
 )
 NESTED_METADATA_KEYS = ("session", "conversation", "thread", "turn", "workspace")
 
-
-def _collapse_size(text: str) -> str:
-    """Collapse oversized content so large pastes don't flood the clipboard.
-
-    Over-long single lines become ``[Pasted]``; if the prompt still has too many
-    lines or characters, a bounded head is kept (cut only at line boundaries —
-    never mid-word) and the rest marked ``[Pasted]``.
-    """
-    lines = ["[Pasted]" if len(line) > LONG_LINE_CHARS else line for line in text.split("\n")]
-    text = "\n".join(lines)
-
-    if len(lines) <= MAX_LINES and len(text) <= MAX_CHARS:
-        return text
-
-    head_lines: list[str] = []
-    head_chars = 0
-    for line in lines[:MAX_LINES]:
-        added = len(line) + (1 if head_lines else 0)  # +1 for the joining newline
-        if head_lines and head_chars + added > MAX_CHARS:
-            break
-        head_lines.append(line)
-        head_chars += added
-
-    head = "\n".join(head_lines).rstrip()
-    return f"{head} … [Pasted]"
+NON_USER_SOURCES = {
+    "agent",
+    "assistant",
+    "automation",
+    "background",
+    "codex_exec",
+    "codex_exec_rs",
+    "exec",
+    "headless",
+    "internal",
+    "loop_wakeup",
+    "schedule_wakeup",
+    "scheduled",
+    "sdk_cli",
+    "sdk_py",
+    "sdk_ts",
+    "subagent",
+    "system",
+    "tool",
+}
 
 
 def _strip_terminal_controls(text: str) -> str:
@@ -120,19 +117,26 @@ def _strip_terminal_controls(text: str) -> str:
 
 
 def sanitize_prompt(prompt: str) -> str:
-    """Sanitize a submitted prompt for clipboard history.
+    """Keep only prose, cutting the bounded head at whole-line boundaries."""
+    text = _strip_terminal_controls(prompt).replace("\r\n", "\n").replace("\r", "\n")
+    text = PASTE_BLOCK_RE.sub("", text)
+    text = MARKER_RE.sub("", text)
+    text = FENCE_RE.sub("", text)
+    text = UNTERMINATED_FENCE_RE.sub("", text)
+    text = CLIPBOARD_PREFIX_RE.sub("", text)
+    # Check before a long line can hide the opening tag, and again after trimming.
+    if GENERATED_PROMPT_RE.match(text):
+        return ""
+    text = "\n".join(line.rstrip() for line in text.split("\n") if len(line) <= LONG_LINE_CHARS)
+    text = BLANK_LINES_RE.sub("\n\n", text).strip()
+    if GENERATED_PROMPT_RE.match(text):
+        return ""
 
-    Pipeline: normalize Claude Code markers, strip fenced code blocks, collapse
-    oversized content, then squeeze blank lines. Returns an empty string when
-    nothing meaningful remains (the caller should then skip pbcopy).
-    """
-    text = _strip_terminal_controls(prompt)
-    text = CC_MARKER_RE.sub("Pasted", text)
-    text = FENCE_RE.sub("[code]", text)
-    text = UNTERMINATED_FENCE_RE.sub("[code]", text)
-    text = _collapse_size(text)
-    text = BLANK_LINES_RE.sub("\n\n", text)
-    return text.strip()
+    lines = text.split("\n", MAX_LINES)[:MAX_LINES]
+    head = "\n".join(lines)
+    if len(head) > MAX_CHARS:
+        head = head[: MAX_CHARS + 1].rsplit("\n", 1)[0]
+    return head.rstrip()
 
 
 def _first_string(data: dict[str, Any], keys: tuple[str, ...]) -> str:
@@ -256,16 +260,63 @@ def build_metadata_prefix(data: dict[str, Any]) -> str:
     return f"[{' '.join(parts)}]" if parts else ""
 
 
-def _should_skip_prompt_event(prompt: str, data: dict[str, Any]) -> bool:
-    """Skip delegated sessions and internal notifications before formatting."""
+def _interactive_session(data: dict[str, Any]) -> bool:
+    """Match Claude's local CLI registration before trusting a prompt event."""
+    pid = os.environ.get("CLAUDE_PID", "")
+    session_id = data.get("session_id")
+    if "CLAUDE_JOB_DIR" in os.environ or not re.fullmatch(r"[1-9][0-9]{0,9}", pid):
+        return False
+    if not isinstance(session_id, str) or not session_id.strip() or int(pid) > 0xFFFFFFFF:
+        return False
+
+    config = os.environ.get("CLAUDE_CONFIG_DIR")
+    root = Path(config) if config else Path.home() / ".claude"
+    path = root / "sessions" / f"{pid}.json"
+    try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            return False
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                return False
+            raw = file.read(MAX_SESSION_BYTES + 1)
+        if len(raw) > MAX_SESSION_BYTES:
+            return False
+        record = json.loads(raw)
+    except OSError, ValueError, RecursionError:
+        return False
+    return (
+        isinstance(record, dict)
+        and type(record.get("pid")) is int
+        and record["pid"] == int(pid)
+        and record.get("sessionId") == session_id
+        and record.get("kind") == "interactive"
+        and record.get("entrypoint") == "cli"
+    )
+
+
+def _should_skip_prompt_event(data: dict[str, Any]) -> bool:
+    """Exclude delegated and automated submissions even within a live session."""
     if data.get("agent_id"):
         return True
+    for key in (
+        "source",
+        "origin",
+        "originator",
+        "client",
+        "prompt_source",
+        "event_source",
+        "role",
+        "entrypoint",
+    ):
+        source = data.get(key)
+        if isinstance(source, str) and source.strip().lower().replace("-", "_") in NON_USER_SOURCES:
+            return True
     transcript = data.get("transcript_path")
     if isinstance(transcript, str):
         path = Path(transcript)
         if path.parent.name == "subagents" and path.name.startswith("agent-"):
             return True
-    return bool(AGENT_NOTIFICATION_RE.match(_strip_terminal_controls(prompt)))
+    return not _interactive_session(data)
 
 
 def format_clipboard_prompt(prompt: str, data: dict[str, Any]) -> str:
@@ -275,14 +326,18 @@ def format_clipboard_prompt(prompt: str, data: dict[str, Any]) -> str:
     metadata prefix doesn't count toward the floor — so trivial one-liners don't
     flood clipboard history.
     """
-    if _should_skip_prompt_event(prompt, data):
+    if _should_skip_prompt_event(data):
         return ""
 
     text = sanitize_prompt(prompt)
-    if len(text) < MIN_CHARS:
+    if len(" ".join(text.split())) < MIN_CHARS:
         return ""
 
-    prefix = build_metadata_prefix(data)
+    try:
+        prefix = build_metadata_prefix(data)
+    except (OSError, RuntimeError, ValueError) as e:
+        print(f"Warning: metadata prefix failed: {e}", file=sys.stderr)
+        return text
     return f"{prefix}\n{text}" if prefix else text
 
 
@@ -314,14 +369,11 @@ def main() -> None:
     prompt = data.get("prompt", "")
     if not isinstance(prompt, str):
         sys.exit(0)
-    if _should_skip_prompt_event(prompt, data):
-        sys.exit(0)
-
     try:
         text = format_clipboard_prompt(prompt, data)
-    except Exception as e:  # noqa: BLE001 - hook must fail open.
-        print(f"Warning: metadata prefix failed: {e}", file=sys.stderr)
-        text = sanitize_prompt(prompt)
+    except (OSError, RuntimeError, ValueError) as e:
+        print(f"Warning: prompt filtering failed: {e}", file=sys.stderr)
+        sys.exit(0)
     if not text:
         sys.exit(0)  # Nothing meaningful; don't clobber the clipboard.
 

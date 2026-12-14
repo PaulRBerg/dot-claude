@@ -8,7 +8,7 @@ events during execution.
 Several hooks provide event-driven automation across different Claude Code events:
 
 - **ai-notify** - Desktop notifications for events (All events, optional)
-- **copy_prompt_to_clipboard** - Copy each submitted prompt to the macOS clipboard (UserPromptSubmit)
+- **copy_prompt_to_clipboard** - Copy filtered interactive CLI prompts to the macOS clipboard (UserPromptSubmit)
 - **agent presence context line** - Show other agents, finding counts, and the scope-acquisition reminder in the prompt
   context (UserPromptSubmit)
 - **add_plan_frontmatter** - Add YAML frontmatter to plan files (PostToolUse)
@@ -62,25 +62,15 @@ instructions and configuration options.
 
 ## 2. copy_prompt_to_clipboard (UserPromptSubmit)
 
-Copies user prompts to the macOS clipboard via `pbcopy` for [Raycast](https://www.raycast.com) clipboard history. Skips
-events with `agent_id`, subagent transcript paths, and internal notification envelopes. An `agent_type` alone does not
-exclude a prompt because a user can select a top-level agent profile.
+Copies prompt prose to the macOS clipboard via `pbcopy` for [Raycast](https://www.raycast.com) history. The hook
+requires an interactive CLI record in `$CLAUDE_CONFIG_DIR/sessions/$CLAUDE_PID.json` (default config directory
+`~/.claude`) matching the process and submitted session. It skips jobs, wakeups, subagents, internal notifications,
+question replies and Circadian repair prompts. A custom main agent remains eligible.
 
-### Sanitization
-
-Raw prompts are noisy, so the text is sanitized before it reaches the clipboard:
-
-- **Claude Code markers** (`[Pasted text #N +M lines]`, `[Image #N]`, `[...Truncated text #N]`) are normalized to
-  `Pasted`.
-- **Fenced code blocks** (3+ backticks, terminated or not) collapse to `[code]`.
-- **Oversized content** — any line longer than `LONG_LINE_CHARS` collapses to `[Pasted]`; prompts exceeding `MAX_LINES`
-  or `MAX_CHARS` keep a bounded head and mark the rest `[Pasted]`.
-- Excess blank lines are squeezed; an empty result skips `pbcopy` so the clipboard is never clobbered.
-
-After sanitizing, a compact provenance prefix such as `[repo:dot-claude session:00893aaf]` is prepended so each
-clipboard entry is traceable to its source repo and session.
-
-The thresholds are module-level constants at the top of the script, easy to tune.
+The hook removes paste and image markers, `<pasted_content>` blocks, fenced code and lines over 400 characters. It
+squeezes blank lines and keeps complete lines up to 150 lines or 8,000 characters. With at least 50 characters left, it
+adds a prefix such as `[repo:dot-claude session:00893aaf]` and copies the result. Unmarked pasted prose can look
+identical to typed input.
 
 ### Notes
 
