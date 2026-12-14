@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""Enable Claude Code's built-in computer-use MCP server for every project.
-
-The CLI keeps `computer-use` off until a project lists it in
-`~/.claude.json` -> `projects[<path>].enabledMcpServers`, which `/mcp` writes
-one project at a time. No settings.json key enables it globally. This
-SessionStart hook adds the entry for the session's project; the CLI watches
-`~/.claude.json` and picks up the change. Run with `--all` to backfill every
-known project.
-
-The project key mirrors the CLI: the nearest ancestor containing `.git`, else
-the resolved cwd. The write is skipped when the server is already listed or the
-CLI has not created the project entry yet.
-"""
+"""Enable computer-use for a recorded project on startup or all known projects with --all."""
 
 import json
 import os
@@ -20,10 +8,6 @@ import tempfile
 from pathlib import Path
 
 SERVER = "computer-use"
-
-
-def config_path() -> Path:
-    return Path.home() / ".claude.json"
 
 
 def project_key(cwd: str) -> str:
@@ -57,18 +41,20 @@ def write_atomic(path: Path, config: dict) -> None:
 
 
 def main() -> int:
-    path = config_path()
+    path = Path.home() / ".claude.json"
     if not path.exists():
         return 0
     config = json.loads(path.read_text())
-    projects = config.setdefault("projects", {})
+    projects = config.get("projects", {})
 
     if "--all" in sys.argv[1:]:
-        changed = [enable(project) for project in projects.values()].count(True)
+        changed = False
+        for project in projects.values():
+            changed |= enable(project)
     else:
         # A partial entry would shadow the CLI's project defaults, so only patch existing ones
         project = projects.get(project_key(json.load(sys.stdin).get("cwd") or os.getcwd()))
-        changed = int(project is not None and enable(project))
+        changed = project is not None and enable(project)
 
     if changed:
         write_atomic(path, config)
