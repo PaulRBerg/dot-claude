@@ -1,39 +1,17 @@
 #!/usr/bin/env python3
-"""Add YAML frontmatter to plan files in any .claude/plans/ directory.
-
-This PostToolUse hook intercepts Write tool executions and adds metadata
-frontmatter to plan files, enabling better organization and searchability.
-Works with both ~/.claude/plans/ and project-local .claude/plans/ directories.
-
-See https://github.com/anthropics/claude-code/issues/12378
-"""
+"""Add YAML frontmatter after a Write to a Markdown file under .claude/plans/."""
 
 import json
 import subprocess
 import sys
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
-
-# Cache for git branch (unlikely to change during session)
-_git_branch_cache: dict[str, str] = {}
 
 
 def get_git_branch(cwd: str) -> str:
-    """Get current git branch, or empty string if not in repo.
-
-    Uses a cache since branch is unlikely to change during a session.
-
-    Args:
-        cwd: Directory to check for git repository
-
-    Returns:
-        Branch name or empty string if not in a git repo
-    """
     if not cwd:
         return ""
-
-    if cwd in _git_branch_cache:
-        return _git_branch_cache[cwd]
 
     try:
         result = subprocess.run(
@@ -44,36 +22,22 @@ def get_git_branch(cwd: str) -> str:
             timeout=5,
             check=False,
         )
-        branch = result.stdout.strip() if result.returncode == 0 else ""
-        _git_branch_cache[cwd] = branch
-        return branch
-    except subprocess.TimeoutExpired, subprocess.SubprocessError, OSError:
-        _git_branch_cache[cwd] = ""
+    except subprocess.SubprocessError, OSError:
         return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
 
 
 def to_tilde_path(path: str) -> str:
     """Convert absolute path to ~-prefixed path if under home directory."""
     home = str(Path.home())
-    if path.startswith(home):
+    if path == home or path.startswith(f"{home}/"):
         return "~" + path[len(home) :]
     return path
 
 
 def build_frontmatter(data: dict, plan_path: str) -> str:
-    """Build YAML frontmatter string with metadata.
-
-    Args:
-        data: Hook input data containing session_id and cwd
-        plan_path: Absolute path to the plan file
-
-    Returns:
-        YAML frontmatter block as string
-    """
     cwd = data.get("cwd", "")
 
-    # All values are quoted for YAML safety (paths with spaces, special chars)
-    # Fields ordered alphabetically
     fields = [
         ("created", datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")),
         ("git_branch", get_git_branch(cwd)),
@@ -84,68 +48,43 @@ def build_frontmatter(data: dict, plan_path: str) -> str:
 
     lines = ["---"]
     for key, value in fields:
-        if value:  # Skip empty values
-            # Escape backslashes and quotes for YAML safety
-            escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-            lines.append(f'{key}: "{escaped}"')
+        if value:
+            lines.append(f"{key}: {json.dumps(value, ensure_ascii=False)}")
     lines.append("---")
-
     return "\n".join(lines)
 
 
 def main() -> None:
-    """Main hook entry point."""
-    # Parse stdin JSON
     try:
         data = json.load(sys.stdin)
     except json.JSONDecodeError:
-        sys.exit(0)  # Invalid input, don't break hook chain
+        return
 
-    # Only process Write tool
     if data.get("tool_name") != "Write":
-        sys.exit(0)
+        return
+    plan_path = data.get("tool_input", {}).get("file_path")
+    if not plan_path:
+        return
 
-    # Get file path from tool input
-    file_path_str = data.get("tool_input", {}).get("file_path", "")
-    if not file_path_str:
-        sys.exit(0)
-
-    # Check if file is a .md in a .claude/plans/ directory (any location)
     try:
-        file_path = Path(file_path_str).resolve()
-
-        if file_path.suffix != ".md":
-            sys.exit(0)
-
-        # Match any path containing .claude/plans/ as consecutive parts
-        parts = file_path.parts
-        if not any(
-            parts[i] == ".claude" and i + 1 < len(parts) and parts[i + 1] == "plans"
-            for i in range(len(parts))
-        ):
-            sys.exit(0)
+        path = Path(plan_path).resolve()
     except ValueError, TypeError, OSError:
-        sys.exit(0)
+        return
+    if path.suffix != ".md" or (".claude", "plans") not in pairwise(path.parts):
+        return
 
-    # Read file content
     try:
-        content = file_path.read_text()
+        content = path.read_text()
     except OSError:
-        sys.exit(0)  # Can't read file
-
-    # Skip if frontmatter already exists (idempotent)
+        return
     if content.startswith("---"):
-        sys.exit(0)
+        return
 
-    # Build and prepend frontmatter
-    frontmatter = build_frontmatter(data, file_path_str)
-
+    frontmatter = build_frontmatter(data, plan_path)
     try:
-        file_path.write_text(f"{frontmatter}\n{content}")
+        path.write_text(f"{frontmatter}\n{content}")
     except OSError as e:
         print(f"Warning: Failed to add frontmatter: {e}", file=sys.stderr)
-
-    sys.exit(0)
 
 
 if __name__ == "__main__":
