@@ -18,28 +18,20 @@ if [ -n "$partially_staged" ]; then
   exit 1
 fi
 
-attempt=1
-while :; do
+for delay in 0 1 2; do
+  [ "$delay" -eq 0 ] || sleep "$delay"
   if lint_staged_output=$(bun run lint-staged --no-stash --no-hide-partially-staged 2>&1); then
-    printf '%s\n' "$lint_staged_output"
-    exit 0
+    lint_staged_rc=0
+    break
   else
     lint_staged_rc=$?
   fi
 
   case "$lint_staged_output" in
-    *'Failed to get staged files'*) ;;
-    *)
-      printf '%s\n' "$lint_staged_output"
-      exit "$lint_staged_rc"
-      ;;
+    *'Failed to get staged files'*) continue ;;
+    *) break ;;
   esac
-
-  if [ "$attempt" -ge 3 ]; then
-    printf '%s\n' "$lint_staged_output"
-    exit "$lint_staged_rc"
-  fi
-
-  sleep "$attempt"
-  attempt=$((attempt + 1))
 done
+
+printf '%s\n' "$lint_staged_output"
+exit "$lint_staged_rc"

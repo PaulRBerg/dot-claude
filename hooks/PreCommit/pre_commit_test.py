@@ -22,12 +22,7 @@ BUN_STUB = """#!/bin/sh
 printf 'bun-index:%s\\n' "${GIT_INDEX_FILE-}" >> "$TOOL_LOG"
 printf 'bun:%s\\n' "$*" >> "$TOOL_LOG"
 if [ "${BUN_MODE-}" = transient ]; then
-  attempt=0
-  if [ -f "$BUN_ATTEMPTS_FILE" ]; then
-    attempt=$(sed -n '1p' "$BUN_ATTEMPTS_FILE")
-  fi
-  attempt=$((attempt + 1))
-  printf '%s\\n' "$attempt" > "$BUN_ATTEMPTS_FILE"
+  attempt=$(grep -c '^bun:' "$TOOL_LOG")
   if [ "$attempt" -lt 3 ]; then
     printf 'Failed to get staged files!\\n' >&2
     exit 1
@@ -39,8 +34,9 @@ fi
 exit "${BUN_EXIT:-0}"
 """
 
-# The hook backs off between retries; skip the real delay.
-SLEEP_STUB = "#!/bin/sh\nexit 0\n"
+SLEEP_STUB = """#!/bin/sh
+printf 'sleep:%s\\n' "$1" >> "$TOOL_LOG"
+"""
 
 
 class Sandbox:
@@ -65,7 +61,6 @@ class Sandbox:
             "GIT_CONFIG_NOSYSTEM": "1",
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
             "TOOL_LOG": str(self.tool_log),
-            "BUN_ATTEMPTS_FILE": str(root / "bun-attempts"),
         }
 
         self.git("init", "-q")
@@ -216,3 +211,16 @@ def test_transient_lint_staged_failure_is_retried(sandbox: Sandbox) -> None:
 
     assert result.returncode == 0, result.stderr
     assert sandbox.tool_calls().count(LINT_STAGED_LOG) == 3
+
+
+def test_persistent_staged_file_failure_reports_only_the_last_attempt(sandbox: Sandbox) -> None:
+    sandbox.write("docs/note.md", "# Fully staged\n")
+    sandbox.git("add", "docs/note.md")
+
+    result = sandbox.run_hook(BUN_EXIT="9", BUN_ERROR="Failed to get staged files!")
+
+    assert result.returncode == 9
+    assert result.stdout == "Failed to get staged files!\n"
+    assert result.stderr == ""
+    attempt = f"bun-index:\n{LINT_STAGED_LOG}"
+    assert sandbox.tool_calls() == f"{attempt}sleep:1\n{attempt}sleep:2\n{attempt}"
