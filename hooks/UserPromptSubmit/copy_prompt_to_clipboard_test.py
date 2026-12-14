@@ -2,7 +2,8 @@
 
 import json
 from io import StringIO
-from unittest.mock import MagicMock, patch
+from pathlib import Path
+from unittest.mock import patch
 
 import copy_prompt_to_clipboard as hook
 import pytest
@@ -103,76 +104,56 @@ class TestSanitizePrompt:
         assert hook.sanitize_prompt("   \n\n   ") == ""
 
 
+def _local_git(cwd: Path, *args: str) -> str:
+    """A local checkout with a commit and no origin."""
+    return {"--show-toplevel": "/tmp/work/my repo", "HEAD": "dd66016a"}.get(args[-1], "")
+
+
 class TestMetadataPrefix:
-    """Test compact clipboard provenance metadata."""
-
     def test_builds_metadata_with_session_id(self):
-        """Test that Claude's session_id is shortened into the prefix."""
-        data = {
-            "cwd": "/tmp/work/my repo/subdir",
-            "session_id": "00893aaf-19fa-41d2-8238-13269b9b3ca0",
-        }
-
-        with patch.object(hook, "_git_output", side_effect=["/tmp/work/my repo", ""]):
+        data = {"cwd": "/tmp/work/my repo/subdir", **SESSION}
+        with patch.object(hook, "_git_output", side_effect=_local_git):
             assert hook.build_metadata_prefix(data) == "[repo:my-repo session:00893aaf]"
 
     def test_prefers_remote_repo_name(self):
-        """Test that git remote names beat ambiguous folder names."""
-        data = {
-            "cwd": "/tmp/work/.claude",
-            "session_id": "00893aaf-19fa-41d2-8238-13269b9b3ca0",
-        }
-
-        with patch.object(
-            hook,
-            "_git_output",
-            side_effect=[
-                "/tmp/work/.claude",
-                "git@github.com:PaulRBerg/dot-claude.git",
-            ],
-        ):
+        data = {"cwd": "/tmp/work/.claude", **SESSION}
+        remote = "git@github.com:PaulRBerg/dot-claude.git"
+        with patch.object(hook, "_git_output", return_value=remote) as git:
             assert hook.build_metadata_prefix(data) == "[repo:dot-claude session:00893aaf]"
+        git.assert_called_once_with(Path(data["cwd"]), "config", "--get", "remote.origin.url")
 
-    def test_builds_metadata_with_nested_session_id(self):
-        """Test that one-level nested metadata is accepted."""
-        data = {
-            "cwd": "/tmp/work/demo",
-            "session": {"sessionId": "claude-session-1234567890"},
-        }
-
-        with patch.object(hook, "_git_output", side_effect=["/tmp/work/demo", ""]):
-            assert hook.build_metadata_prefix(data) == "[repo:demo session:claude-s]"
-
-    def test_builds_metadata_with_transcript_path_when_session_missing(self):
-        """Test transcript path stem is a useful session fallback."""
-        data = {
-            "cwd": "/tmp/work/demo",
-            "transcript_path": "/Users/me/.claude/projects/demo/00893aaf-19fa.jsonl",
-        }
-
-        with patch.object(hook, "_git_output", side_effect=["/tmp/work/demo", ""]):
-            assert hook.build_metadata_prefix(data) == "[repo:demo session:00893aaf]"
+    @pytest.mark.parametrize(
+        "data,expected",
+        [
+            ({"session": {"sessionId": "claude-session-1234567890"}}, "claude-s"),
+            (
+                {"transcript_path": "/Users/me/.claude/projects/demo/00893aaf-19fa.jsonl"},
+                "00893aaf",
+            ),
+            (
+                {**SESSION, "thread_id": "ignored", "transcript_path": "/tmp/other.jsonl"},
+                "00893aaf",
+            ),
+        ],
+    )
+    def test_session_id_precedence(self, data, expected):
+        with patch.object(hook, "_git_output", return_value=""):
+            prefix = hook.build_metadata_prefix({"cwd": "/tmp/work/demo", **data})
+        assert prefix == f"[repo:demo session:{expected}]"
 
     def test_builds_metadata_with_git_ref_when_session_missing(self):
-        """Test git HEAD is used when no session-like id exists."""
-        data = {"cwd": "/tmp/work/demo"}
-
-        with patch.object(
-            hook,
-            "_git_output",
-            side_effect=["/tmp/work/demo", "", "dd66016a"],
-        ):
-            assert hook.build_metadata_prefix(data) == "[repo:demo ref:dd66016a]"
+        data = {"cwd": "/tmp/work/my repo/subdir"}
+        with patch.object(hook, "_git_output", side_effect=_local_git):
+            assert hook.build_metadata_prefix(data) == "[repo:my-repo ref:dd66016a]"
 
     def test_builds_metadata_with_path_ref_when_git_unavailable(self):
-        """Test non-git directories still get a short stable reference."""
         data = {"cwd": "/tmp/work/demo"}
-
         with (
             patch.object(hook, "_git_output", return_value=""),
-            patch.object(hook, "_path_reference", return_value="deadbeef"),
+            patch.object(hook, "_path_reference", return_value="deadbeef") as path_ref,
         ):
             assert hook.build_metadata_prefix(data) == "[repo:demo ref:deadbeef]"
+        path_ref.assert_called_once_with(Path(data["cwd"]))
 
     def test_formats_clipboard_prompt_with_metadata(self):
         """Test formatter prepends metadata to sanitized prompt."""
@@ -228,209 +209,60 @@ class TestMetadataPrefix:
             assert hook.format_clipboard_prompt(prompt, SESSION) == prompt
 
 
-class TestMain:
-    """Test main() entry point."""
+@pytest.fixture
+def pbcopy():
+    with patch.object(hook.subprocess, "run") as run:
+        run.return_value.returncode = 0
+        yield run
 
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_copies_sanitized_prompt(self, mock_stdin, mock_run):
-        """Test that the sanitized prompt is piped to pbcopy."""
-        mock_run.return_value = MagicMock(returncode=0, stderr="")
-        mock_stdin.write(
-            json.dumps(
-                {
-                    **SESSION,
-                    "prompt": f'[Pasted]\n{LONG_PROMPT}\n<pasted_content id="1">secret</pasted_content>',
-                }
-            )
-        )
-        mock_stdin.seek(0)
 
-        with (
-            patch.object(
-                hook,
-                "build_metadata_prefix",
-                return_value="[repo:demo session:00893aaf]",
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            hook.main()
-
-        assert exc_info.value.code == 0
-        mock_run.assert_called_once()
-        assert mock_run.call_args.args[0] == [hook.PBCOPY]
-        assert mock_run.call_args.kwargs["input"] == f"[repo:demo session:00893aaf]\n{LONG_PROMPT}"
-
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_writes_nothing_to_stdout(self, mock_stdin, mock_run, capsys):
-        """Test stdout discipline — the hook must emit nothing on stdout."""
-        mock_run.return_value = MagicMock(returncode=0, stderr="")
-        mock_stdin.write(json.dumps({**SESSION, "prompt": LONG_PROMPT}))
-        mock_stdin.seek(0)
-
-        with (
-            patch.object(
-                hook,
-                "build_metadata_prefix",
-                return_value="[repo:demo session:00893aaf]",
-            ),
-            pytest.raises(SystemExit),
-        ):
-            hook.main()
-
-        assert capsys.readouterr().out == ""
-
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_skips_pbcopy_when_empty(self, mock_stdin, mock_run):
-        """Test that an empty-after-sanitize prompt does not touch the clipboard."""
-        mock_stdin.write(json.dumps({**SESSION, "prompt": "   "}))
-        mock_stdin.seek(0)
-
-        with (
-            patch.object(hook, "build_metadata_prefix") as mock_prefix,
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            hook.main()
-
-        assert exc_info.value.code == 0
-        mock_run.assert_not_called()
-        mock_prefix.assert_not_called()
-
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_skips_pbcopy_when_prompt_missing(self, mock_stdin, mock_run):
-        """Test that a missing prompt key is treated as empty and skipped."""
-        mock_stdin.write(json.dumps({"session_id": "abc"}))
-        mock_stdin.seek(0)
-
-        with pytest.raises(SystemExit) as exc_info:
-            hook.main()
-
-        assert exc_info.value.code == 0
-        mock_run.assert_not_called()
-
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_skips_pbcopy_for_task_notification(self, mock_stdin, mock_run):
-        """Test internal task envelopes do not invoke pbcopy."""
-        mock_stdin.write(json.dumps({**SESSION, "prompt": TASK_NOTIFICATION_PROMPT}))
-        mock_stdin.seek(0)
-
-        with pytest.raises(SystemExit) as exc_info:
-            hook.main()
-
-        assert exc_info.value.code == 0
-        mock_run.assert_not_called()
-
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_skips_pbcopy_for_control_corrupted_task_notification(
-        self,
-        mock_stdin,
-        mock_run,
+def run_hook(event, capsys):
+    raw = event if isinstance(event, str) else json.dumps(event)
+    with (
+        patch.object(hook.sys, "stdin", StringIO(raw)),
+        patch.object(hook, "_git_output", return_value="git@example.org:work/demo.git"),
+        pytest.raises(SystemExit) as result,
     ):
-        """Test terminal responses inside an envelope never invoke pbcopy."""
-        prompt = TASK_NOTIFICATION_PROMPT.replace(
-            "<task-notification>",
-            f"<task-notifi{OSC_COLOR_RESPONSE}cation>",
-            1,
-        )
-        mock_stdin.write(json.dumps({**SESSION, "prompt": prompt}))
-        mock_stdin.seek(0)
+        hook.main()
+    assert result.value.code == 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    return captured.err
 
-        with pytest.raises(SystemExit) as exc_info:
-            hook.main()
 
-        assert exc_info.value.code == 0
-        mock_run.assert_not_called()
+def test_copies_sanitized_prompt(pbcopy, capsys):
+    prompt = f'[Pasted]\n{LONG_PROMPT}\n<pasted_content id="1">secret</pasted_content>'
+    assert run_hook({**SESSION, "prompt": prompt}, capsys) == ""
+    pbcopy.assert_called_once()
+    assert pbcopy.call_args.args[0] == [hook.PBCOPY]
+    assert pbcopy.call_args.kwargs["input"] == f"[repo:demo session:00893aaf]\n{LONG_PROMPT}"
 
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_exits_on_invalid_json(self, mock_stdin):
-        """Test graceful exit on invalid JSON."""
-        mock_stdin.write("not valid json{")
-        mock_stdin.seek(0)
 
-        with pytest.raises(SystemExit) as exc_info:
-            hook.main()
+@pytest.mark.parametrize("event", ["not valid json{", "123", SESSION, {**SESSION, "prompt": 123}])
+def test_invalid_input_skips_copy(event, pbcopy, capsys):
+    assert run_hook(event, capsys) == ""
+    pbcopy.assert_not_called()
 
-        assert exc_info.value.code == 0
 
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_exits_on_non_object_json(self, mock_stdin, mock_run):
-        """Test graceful exit when JSON is valid but not an object."""
-        mock_stdin.write("123")
-        mock_stdin.seek(0)
+def test_handles_pbcopy_failure(pbcopy, capsys):
+    pbcopy.side_effect = OSError("pbcopy not found")
+    stderr = run_hook({**SESSION, "prompt": LONG_PROMPT}, capsys)
+    assert "Warning: pbcopy failed: pbcopy not found" in stderr
 
-        with pytest.raises(SystemExit) as exc_info:
-            hook.main()
 
-        assert exc_info.value.code == 0
-        mock_run.assert_not_called()
+def test_handles_pbcopy_nonzero_exit(pbcopy, capsys):
+    pbcopy.return_value.returncode = 1
+    pbcopy.return_value.stderr = "nope"
+    stderr = run_hook({**SESSION, "prompt": LONG_PROMPT}, capsys)
+    assert "Warning: pbcopy exited 1: nope" in stderr
 
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_handles_pbcopy_failure(self, mock_stdin, mock_run):
-        """Test graceful exit when pbcopy cannot be launched."""
-        mock_run.side_effect = OSError("pbcopy not found")
-        mock_stdin.write(json.dumps({**SESSION, "prompt": LONG_PROMPT}))
-        mock_stdin.seek(0)
 
-        with (
-            patch.object(
-                hook,
-                "build_metadata_prefix",
-                return_value="[repo:demo session:00893aaf]",
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            hook.main()
-
-        assert exc_info.value.code == 0
-
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_handles_pbcopy_nonzero_exit(self, mock_stdin, mock_run):
-        """Test graceful exit when pbcopy returns a non-zero status."""
-        mock_run.return_value = MagicMock(returncode=1, stderr="nope")
-        mock_stdin.write(json.dumps({**SESSION, "prompt": LONG_PROMPT}))
-        mock_stdin.seek(0)
-
-        with (
-            patch.object(
-                hook,
-                "build_metadata_prefix",
-                return_value="[repo:demo session:00893aaf]",
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            hook.main()
-
-        assert exc_info.value.code == 0
-
-    @patch("subprocess.run")
-    @patch("sys.stdin", new_callable=StringIO)
-    def test_metadata_failure_copies_sanitized_prompt(self, mock_stdin, mock_run, capsys):
-        """Test provenance errors do not prevent copying the prompt."""
-        mock_run.return_value = MagicMock(returncode=0, stderr="")
-        mock_stdin.write(json.dumps({**SESSION, "prompt": LONG_PROMPT + "\n```\nsecret\n```"}))
-        mock_stdin.seek(0)
-
-        with (
-            patch.object(
-                hook,
-                "build_metadata_prefix",
-                side_effect=RuntimeError("boom"),
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            hook.main()
-
-        assert exc_info.value.code == 0
-        assert mock_run.call_args.kwargs["input"] == LONG_PROMPT
-        assert "Warning: metadata prefix failed" in capsys.readouterr().err
+def test_metadata_failure_copies_sanitized_prompt(pbcopy, capsys):
+    prompt = LONG_PROMPT + "\n```\nsecret\n```"
+    with patch.object(hook, "build_metadata_prefix", side_effect=RuntimeError("boom")):
+        stderr = run_hook({**SESSION, "prompt": prompt}, capsys)
+    assert pbcopy.call_args.kwargs["input"] == LONG_PROMPT
+    assert "Warning: metadata prefix failed" in stderr
 
 
 @pytest.mark.parametrize(
@@ -445,6 +277,9 @@ class TestMain:
         {"origin": "exec"},
         {"session_id": None},
         {"session_id": "other"},
+        {"prompt": "   "},
+        {"prompt": TASK_NOTIFICATION_PROMPT},
+        {"prompt": TASK_NOTIFICATION_PROMPT.replace("notifi", f"notifi{OSC_COLOR_RESPONSE}", 1)},
         {"prompt": f"[repo:demo thread:123]\n<send_user_message_question_reply>{LONG_PROMPT}"},
         {"prompt": f"<send_user_message_{OSC_COLOR_RESPONSE}question_reply>{LONG_PROMPT}"},
         {"prompt": f"<subagent_notification>{LONG_PROMPT}"},
@@ -457,17 +292,10 @@ class TestMain:
         },
     ],
 )
-def test_excluded_events_never_reach_metadata_or_clipboard(metadata, capsys):
+def test_excluded_events_never_reach_metadata_or_clipboard(metadata, pbcopy, capsys):
     data = {**SESSION, "prompt": LONG_PROMPT, **metadata}
-    with (
-        patch.object(hook, "build_metadata_prefix", side_effect=RuntimeError("boom")) as prefix,
-        patch.object(hook.subprocess, "run") as pbcopy,
-        patch.object(hook.sys, "stdin", StringIO(json.dumps(data))),
-        pytest.raises(SystemExit) as result,
-    ):
-        hook.main()
-    assert result.value.code == 0
-    assert capsys.readouterr().out == ""
+    with patch.object(hook, "build_metadata_prefix", side_effect=RuntimeError("boom")) as prefix:
+        assert run_hook(data, capsys) == ""
     prefix.assert_not_called()
     pbcopy.assert_not_called()
 
