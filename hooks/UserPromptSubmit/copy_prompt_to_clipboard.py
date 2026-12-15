@@ -12,12 +12,14 @@ import re
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 PBCOPY = "/usr/bin/pbcopy"
 
 MAX_SESSION_BYTES = 64 * 1024
+TRANSCRIPT_TAIL_BYTES = 256 * 1024
 LONG_LINE_CHARS = 400
 MAX_CHARS = 8000
 MAX_LINES = 150
@@ -233,6 +235,49 @@ def _interactive_session(data: dict[str, Any]) -> bool:
     )
 
 
+def _typed_turn(path: Path, session_id: str, prompt_id: str) -> bool | None:
+    """Return None while the current user record is still pending."""
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
+            info = os.fstat(file.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                return False
+            start = max(0, info.st_size - TRANSCRIPT_TAIL_BYTES)
+            file.seek(start)
+            lines = file.read(TRANSCRIPT_TAIL_BYTES).splitlines()
+    except FileNotFoundError:
+        return None
+    except OSError, ValueError:
+        return False
+
+    # Ignore the potentially truncated first line. Never match by prompt text.
+    marker = prompt_id.encode()
+    for line in reversed(lines[1:] if start else lines):
+        if marker not in line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError, RecursionError:
+            continue
+        if (
+            not isinstance(row, dict)
+            or row.get("type") != "user"
+            or row.get("promptId") != prompt_id
+        ):
+            continue
+        origin = row.get("origin")
+        return (
+            row.get("sessionId") == session_id
+            and row.get("turnOrigin") == "human"
+            and row.get("promptSource") == "typed"
+            and isinstance(origin, dict)
+            and origin.get("kind") == "human"
+            and not row.get("isSidechain")
+            and not row.get("isMeta")
+        )
+    return None
+
+
 def _is_user_prompt(data: dict[str, Any]) -> bool:
     """Exclude delegated and automated submissions even within a live session."""
     if data.get("agent_id"):
@@ -251,11 +296,21 @@ def _is_user_prompt(data: dict[str, Any]) -> bool:
         if isinstance(source, str) and source.strip().lower().replace("-", "_") in NON_USER_SOURCES:
             return False
     transcript = data.get("transcript_path")
-    if isinstance(transcript, str):
-        path = Path(transcript)
-        if path.parent.name == "subagents" and path.name.startswith("agent-"):
-            return False
-    return _interactive_session(data)
+    prompt_id = data.get("prompt_id")
+    if not isinstance(transcript, str) or not isinstance(prompt_id, str) or not prompt_id.strip():
+        return False
+    path = Path(transcript)
+    if path.parent.name == "subagents" or not _interactive_session(data):
+        return False
+
+    # UserPromptSubmit runs before the transcript flush. This hook runs async
+    # so Claude can finish writing the turn while we wait for its provenance.
+    for _ in range(20):
+        typed = _typed_turn(path, data["session_id"], prompt_id)
+        if typed is not None:
+            return typed
+        time.sleep(0.1)
+    return False
 
 
 def format_clipboard_prompt(prompt: str, data: dict[str, Any]) -> str:

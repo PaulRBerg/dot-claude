@@ -29,7 +29,17 @@ OSC_COLOR_RESPONSE = "\x1b]11;rgb:2f4f/3403/3f33\x1b\\"
 
 
 SESSION_ID = "00893aaf-19fa-41d2-8238-13269b9b3ca0"
-SESSION = {"session_id": SESSION_ID}
+PROMPT_ID = "05a02ee3-049e-46ae-ba8b-948ebf3ab578"
+SESSION = {"session_id": SESSION_ID, "prompt_id": PROMPT_ID}
+TYPED = {
+    "type": "user",
+    "sessionId": SESSION_ID,
+    "promptId": PROMPT_ID,
+    "turnOrigin": "human",
+    "promptSource": "typed",
+    "origin": {"kind": "human"},
+    "isSidechain": False,
+}
 RECORD = {"pid": 123, "sessionId": SESSION_ID, "kind": "interactive", "entrypoint": "cli"}
 
 
@@ -42,6 +52,9 @@ def session_file(monkeypatch, tmp_path):
     path = tmp_path / "sessions" / "123.json"
     path.parent.mkdir()
     path.write_text(json.dumps(RECORD))
+    transcript = tmp_path / f"{SESSION_ID}.jsonl"
+    transcript.write_text(json.dumps(TYPED) + "\n")
+    monkeypatch.setitem(SESSION, "transcript_path", str(transcript))
     return path
 
 
@@ -270,6 +283,9 @@ def test_metadata_failure_copies_sanitized_prompt(pbcopy, capsys):
     [
         {"agent_id": "child", "agent_type": "Explore"},
         {"transcript_path": "/tmp/session/subagents/agent-child.jsonl"},
+        {"prompt_id": None},
+        {"prompt_id": ""},
+        {"transcript_path": None},
         {"source": "loop_wakeup"},
         {"source": "schedule_wakeup"},
         {"source": "automation"},
@@ -298,6 +314,50 @@ def test_excluded_events_never_reach_metadata_or_clipboard(metadata, pbcopy, cap
         assert run_hook(data, capsys) == ""
     prefix.assert_not_called()
     pbcopy.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {
+            "turnOrigin": "scheduled",
+            "promptSource": "system",
+            "scheduledTaskId": "test",
+            "origin": None,
+        },
+        {"turnOrigin": "peer", "promptSource": "system", "origin": {"kind": "peer"}},
+        {"turnOrigin": None},
+        {"promptSource": "system"},
+        {"origin": None},
+        {"isSidechain": True},
+        {"isMeta": True},
+        {"sessionId": "other"},
+    ],
+)
+def test_requires_typed_turn_in_same_session(updates, pbcopy, capsys):
+    Path(SESSION["transcript_path"]).write_text(json.dumps({**TYPED, **updates}))
+    assert run_hook({**SESSION, "prompt": LONG_PROMPT}, capsys) == ""
+    pbcopy.assert_not_called()
+
+
+def test_stale_or_incomplete_turn_never_copies(pbcopy, capsys):
+    previous = {**TYPED, "promptId": "previous"}
+    Path(SESSION["transcript_path"]).write_text(
+        json.dumps(previous) + "\n" + json.dumps(TYPED)[:-1]
+    )
+    with patch.object(hook.time, "sleep"):
+        assert run_hook({**SESSION, "prompt": LONG_PROMPT}, capsys) == ""
+    pbcopy.assert_not_called()
+
+
+def test_waits_for_current_turn(pbcopy, capsys):
+    transcript = Path(SESSION["transcript_path"])
+    transcript.rename(transcript.with_suffix(".other"))
+    with patch.object(
+        hook.time, "sleep", side_effect=lambda _: transcript.write_text(json.dumps(TYPED))
+    ):
+        assert run_hook({**SESSION, "prompt": LONG_PROMPT}, capsys) == ""
+    pbcopy.assert_called_once()
 
 
 @pytest.mark.parametrize(
@@ -367,8 +427,8 @@ def test_incidental_mentions_survive():
     [
         {},
         {"agent_type": "security-reviewer"},
-        {"agent_id": None, "transcript_path": "/tmp/session.jsonl"},
-        {"agent_id": "", "transcript_path": "/tmp/agent-project/session.jsonl"},
+        {"agent_id": None},
+        {"agent_id": ""},
     ],
 )
 def test_user_prompt_survives_agent_profile_and_empty_agent_id(metadata):
