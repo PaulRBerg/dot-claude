@@ -340,6 +340,34 @@ def test_requires_typed_turn_in_same_session(updates, pbcopy, capsys):
     pbcopy.assert_not_called()
 
 
+@pytest.mark.parametrize("image_bytes", [0, 1024 * 1024])
+def test_copies_typed_turn_followed_by_records_sharing_its_prompt_id(image_bytes, pbcopy, capsys):
+    turn = {**TYPED, "message": {"content": [{"type": "image", "data": "A" * image_bytes}]}}
+    follower = {key: TYPED[key] for key in ("type", "sessionId", "promptId", "isSidechain")}
+    rows = [{**TYPED, "promptId": "previous"}, turn, {**follower, "isMeta": True}, follower]
+    Path(SESSION["transcript_path"]).write_text("".join(json.dumps(row) + "\n" for row in rows))
+    assert run_hook({**SESSION, "prompt": LONG_PROMPT}, capsys) == ""
+    pbcopy.assert_called_once()
+
+
+@pytest.mark.parametrize(("origin", "copies"), [("human", 1), ("scheduled", 0)])
+def test_slash_command_without_prompt_source_copies_only_human_turns(
+    origin, copies, pbcopy, capsys
+):
+    row = {key: value for key, value in TYPED.items() if key != "promptSource"}
+    Path(SESSION["transcript_path"]).write_text(json.dumps({**row, "turnOrigin": origin}))
+    assert run_hook({**SESSION, "prompt": f"/review {LONG_PROMPT}"}, capsys) == ""
+    assert pbcopy.call_count == copies
+
+
+def test_records_without_turn_origin_never_copy(pbcopy, capsys):
+    row = {key: value for key, value in TYPED.items() if key != "turnOrigin"}
+    Path(SESSION["transcript_path"]).write_text(json.dumps(row))
+    with patch.object(hook.time, "sleep"):
+        assert run_hook({**SESSION, "prompt": LONG_PROMPT}, capsys) == ""
+    pbcopy.assert_not_called()
+
+
 def test_stale_or_incomplete_turn_never_copies(pbcopy, capsys):
     previous = {**TYPED, "promptId": "previous"}
     Path(SESSION["transcript_path"]).write_text(

@@ -19,7 +19,8 @@ from typing import Any
 PBCOPY = "/usr/bin/pbcopy"
 
 MAX_SESSION_BYTES = 64 * 1024
-TRANSCRIPT_TAIL_BYTES = 256 * 1024
+# Prompt records embed pasted images as base64.
+TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024
 LONG_LINE_CHARS = 400
 MAX_CHARS = 8000
 MAX_LINES = 150
@@ -263,13 +264,16 @@ def _typed_turn(path: Path, session_id: str, prompt_id: str) -> bool | None:
             not isinstance(row, dict)
             or row.get("type") != "user"
             or row.get("promptId") != prompt_id
+            # Image-source and tool-result records share the ID but open no turn.
+            or "turnOrigin" not in row
         ):
             continue
         origin = row.get("origin")
         return (
             row.get("sessionId") == session_id
             and row.get("turnOrigin") == "human"
-            and row.get("promptSource") == "typed"
+            # Slash commands omit promptSource; scheduled ones keep their turnOrigin.
+            and row.get("promptSource", "typed") == "typed"
             and isinstance(origin, dict)
             and origin.get("kind") == "human"
             and not row.get("isSidechain")

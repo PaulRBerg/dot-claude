@@ -30,9 +30,11 @@ question replies and Circadian repair prompts. A custom main agent remains eligi
 
 A scheduled task or peer message can fire the same [hook](https://code.claude.com/docs/en/hooks#userpromptsubmit) inside
 that CLI session. The hook runs asynchronously so Claude can write the turn. It waits up to two seconds for a user
-record in the last 256 KiB of the transcript with the same session ID and `promptId` matching the hook's `prompt_id`.
-Claude Code 2.1.347 records typed input with `promptSource: typed`, `turnOrigin: human` and `origin.kind: human`.
-Missing or ambiguous evidence skips the copy, even for a genuine prompt.
+record in the last 4 MiB of the transcript with the same session ID and `promptId` matching the hook's `prompt_id`.
+Claude Code 2.1.347 records typed input with `promptSource: typed`, `turnOrigin: human` and `origin.kind: human`. Typed
+slash commands omit `promptSource`, while scheduled ones keep `turnOrigin: scheduled`. Pasted images are stored inline
+in the prompt record. Image-source and tool-result records reuse its `promptId` without a `turnOrigin`, so the hook
+ignores them. Missing or ambiguous evidence skips the copy, even for a genuine prompt.
 
 The hook removes paste and image markers, `<pasted_content>` blocks, fenced code and lines over 400 characters. It
 squeezes blank lines and keeps complete lines up to 150 lines or 8,000 characters. With at least 50 characters left, it
