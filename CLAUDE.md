@@ -107,6 +107,19 @@ claim with absolute paths instead. Ordinary `start` cannot add or move claims ac
 
 Run `ai-coord done` as soon as work completes.
 
+### Repository Policy
+
+Before adding or restoring a remote, syncing with a remote, or publishing, check each target worktree's current
+`<git-root>/.agents/repo.toml`, even from a subdirectory. Track this file in Git when setting repository policy. If the
+file or setting is absent, or `git.local_only` is false, the usual rules apply.
+
+- If `[git]` sets `local_only = true`, commit locally. This overrides all automatic push permissions, including those
+  based on owner or path. Do not fetch, pull, push, add or restore a remote, or create a cloud repository or copy. This
+  applies to direct Git commands, CLI flags, and other services. A publication request alone does not authorize changing
+  this setting. I must explicitly request a policy change first.
+- If the file is unreadable or invalid, report the error. Continue local commits but block remote operations and
+  publication.
+
 ### Branch and Worktree Safety
 
 - Stay on the current branch. A conflict-free `git pull --rebase --no-autostash` is authorized without asking only under
@@ -137,9 +150,9 @@ Run `ai-coord done` as soon as work completes.
 - Commit each coherent unit of work as soon as it passes validation. Make many small commits, never one batch at the
   end. Uncommitted work blocks other agents from starting conflicting tasks. Return the tree to a clean state quickly.
 - Use `$commit` for agent-composed commits. Call `ai-commit` directly only for already-composed fixed messages. Follow
-  the `$commit` push workflow after committing. Automatic pushing is authorized for repositories whose GitHub owner is
-  `PaulRBerg` and for any repository under `~/work/`, `~/projects/`, `~/sablier`, `~/.claude`, `~/.codex`, `~/.agents`,
-  `~/.omp`, or `~/.local/share/chezmoi`.
+  the `$commit` push workflow after committing. Subject to [Repository Policy](#repository-policy), automatic pushing is
+  authorized for repositories whose GitHub owner is `PaulRBerg` and for any repository under `~/work/`, `~/projects/`,
+  `~/sablier`, `~/.claude`, `~/.codex`, `~/.agents`, `~/.omp`, or `~/.local/share/chezmoi`.
 
 ## Implementation and Validation
 
