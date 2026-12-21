@@ -230,6 +230,19 @@ This standing authorization permits maintenance of `~/projects/agent-skills` fro
 questions, research, reviews, and otherwise read-only tasks. In Plan Mode, investigate and include the repair in the
 plan without editing.
 
+When using or editing a personal skill that depends on specific harness features, check each relevant CLI independently.
+Compare `claude --version` or `codex --version` with `CLI versions checked` in the source `SKILL.md`. Compare version
+components numerically. Reuse results within the session.
+
+- If the installed version is newer or the skill lacks a baseline, review the relevant official changes. Verify the
+  features the skill uses with local help, schemas, fixtures, or tests.
+- Repair affected instructions, helpers, and tests. Record the verified version and features even when behavior is
+  unchanged. Keep minimum requirements separate. Never lower a baseline or advance it on incomplete evidence.
+- Check only the affected skill. Do not start recursive reviews or scan the catalog.
+
+For the tool that a `cli-*` skill documents, use its `references/version.txt` and the catalog's `@refresh-cli-skill`
+workflow.
+
 Before repairing, read `~/.agents/docs/skill-maintenance.md`. It holds the verification, lifecycle, and publication
 steps for the repair.
 
