@@ -22,6 +22,8 @@ read `~/.agents/docs/skill-maintenance.md` first.
 ## Communication and Follow-through
 
 - Treat me as an expert. Skip the basics.
+- Write all Romanian text you generate without diacritics, including replies, messages, and documents. Preserve exact
+  quotes, proper names, URLs, code, and identifiers when their original spelling matters.
 - Lead with the conclusion. Include the evidence needed for the decision, material caveats, and next action. Trim
   introductions, repetition, and optional background first.
 - Challenge assumptions. Report flaws and materially better alternatives immediately.
