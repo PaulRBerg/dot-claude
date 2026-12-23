@@ -236,8 +236,8 @@ def _interactive_session(data: dict[str, Any]) -> bool:
     )
 
 
-def _typed_turn(path: Path, session_id: str, prompt_id: str) -> bool | None:
-    """Return None while the current user record is still pending."""
+def _human_turn(path: Path, session_id: str, prompt_id: str) -> bool | None:
+    """Verify human turn provenance, returning None while the record is pending."""
     try:
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
             info = os.fstat(file.fileno())
@@ -273,7 +273,7 @@ def _typed_turn(path: Path, session_id: str, prompt_id: str) -> bool | None:
             row.get("sessionId") == session_id
             and row.get("turnOrigin") == "human"
             # Slash commands omit promptSource; scheduled ones keep their turnOrigin.
-            and row.get("promptSource", "typed") == "typed"
+            and row.get("promptSource", "typed") in ("typed", "queued")
             and isinstance(origin, dict)
             and origin.get("kind") == "human"
             and not row.get("isSidechain")
@@ -310,9 +310,9 @@ def _is_user_prompt(data: dict[str, Any]) -> bool:
     # UserPromptSubmit runs before the transcript flush. This hook runs async
     # so Claude can finish writing the turn while we wait for its provenance.
     for _ in range(20):
-        typed = _typed_turn(path, data["session_id"], prompt_id)
-        if typed is not None:
-            return typed
+        human = _human_turn(path, data["session_id"], prompt_id)
+        if human is not None:
+            return human
         time.sleep(0.1)
     return False
 

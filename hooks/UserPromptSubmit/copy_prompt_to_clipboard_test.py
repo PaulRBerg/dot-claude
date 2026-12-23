@@ -243,7 +243,11 @@ def run_hook(event, capsys):
     return captured.err
 
 
-def test_copies_sanitized_prompt(pbcopy, capsys):
+@pytest.mark.parametrize("prompt_source", ["typed", "queued"])
+def test_copies_sanitized_prompt(prompt_source, pbcopy, capsys):
+    Path(SESSION["transcript_path"]).write_text(
+        json.dumps({**TYPED, "promptSource": prompt_source})
+    )
     prompt = f'[Pasted]\n{LONG_PROMPT}\n<pasted_content id="1">secret</pasted_content>'
     assert run_hook({**SESSION, "prompt": prompt}, capsys) == ""
     pbcopy.assert_called_once()
@@ -327,15 +331,21 @@ def test_excluded_events_never_reach_metadata_or_clipboard(metadata, pbcopy, cap
         },
         {"turnOrigin": "peer", "promptSource": "system", "origin": {"kind": "peer"}},
         {"turnOrigin": None},
+        {"turnOrigin": "scheduled"},
         {"promptSource": "system"},
+        {"promptSource": "unknown"},
+        {"origin": {"kind": "automation"}},
         {"origin": None},
         {"isSidechain": True},
         {"isMeta": True},
         {"sessionId": "other"},
     ],
 )
-def test_requires_typed_turn_in_same_session(updates, pbcopy, capsys):
-    Path(SESSION["transcript_path"]).write_text(json.dumps({**TYPED, **updates}))
+@pytest.mark.parametrize("prompt_source", ["typed", "queued"])
+def test_requires_human_turn_in_same_session(updates, prompt_source, pbcopy, capsys):
+    Path(SESSION["transcript_path"]).write_text(
+        json.dumps({**TYPED, "promptSource": prompt_source, **updates})
+    )
     assert run_hook({**SESSION, "prompt": LONG_PROMPT}, capsys) == ""
     pbcopy.assert_not_called()
 
