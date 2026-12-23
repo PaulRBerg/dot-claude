@@ -99,7 +99,7 @@ Examples: **agents-brain**, **commit**, **vitest**, **effect-ts**, **cli-gh**, *
 
 ### MCP servers
 
-MCP servers are user-scope entries in `~/.claude.json` (currently `chrome-devtools` and `serena`), not tracked here.
+MCP servers are user-scope entries in `~/.claude.json` (currently `chrome-devtools` and `xcode`), not tracked here.
 
 ### Hooks
 
