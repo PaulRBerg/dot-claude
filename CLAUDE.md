@@ -191,6 +191,10 @@ file or setting is absent, or `git.local_only` is false, the usual rules apply.
   outcome.
 - Keep tests proportional to the changed behavior. After required checks pass, broaden or repeat verification only for
   new changes, failures, or unresolved concerns.
+- For large tool results, prefer filtering records and selecting fields at the source. Limit preview line counts and
+  widths. Inspect specific ranges as needed. Preserve errors and any output the task requires in full.
+- If a long operation such as Xcode `RunProject` returns a session or cell ID, use it to wait for completion. A timeout
+  or interruption alone does not confirm cancellation. Check the operation's state before retrying.
 - Attribute failures before debugging them. Before blaming another agent, rule out your own side effects from
   formatters, hooks, or codegen you just ran. For committed changes, `Agent-Session:` trailers in `git log` identify the
   authoring session.
@@ -304,6 +308,11 @@ Everything else is zsh.
 - Use one controller at a time for each browser. Preserve existing profiles, sessions, and unrelated tabs. Do not create
   another profile or restart a shared browser merely to recover tool attachment. Controller choice does not relax
   privacy rules or approval requirements for the action itself.
+- After Codex Computer Use initialization, keep each `cua_repl.js` call to one short action sequence and a fresh state
+  check. Count actions in nested helpers. Split loops across calls.
+- If `cua_repl.js` reports `input_required did not complete within 10 MRTR rounds`, call `cua_repl.js_reset` before the
+  next `js` call. Follow the host's initialization rules to rebind the app or tab. Check the current state to avoid
+  repeating completed actions. Respect user takeover and permission requirements throughout recovery.
 
 ## Personal Tools and Services
 
