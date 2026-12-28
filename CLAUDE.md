@@ -292,6 +292,10 @@ Everything else is zsh.
 - Report findings, plans, and summaries in chat by default. Use the project's git-ignored `.ai/` directory only for
   deliverables the user requests or retained evidence an applicable workflow explicitly requires. A suggested `.ai/`
   path in a skill does not itself require a file. Possible usefulness to the user is not enough reason to retain one.
+- When you generate files for me, always copy their absolute paths to the clipboard before your final reply. Include
+  only final deliverables (PDF, Markdown, DOCX, or any other format). Copy all paths together as plain text, one per
+  line. On macOS, use `pbcopy` and verify with `pbpaste`. If copying fails, report the failure and list the paths in
+  chat.
 - Put temporary scripts, intermediate reports, debugging screenshots, logs, and other scratch files in a
   harness-provided scratch directory or the system temporary directory (`$TMPDIR`, falling back to `/tmp`). Use unique
   paths and respect each tool's permitted write roots.
