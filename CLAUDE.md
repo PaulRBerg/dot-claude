@@ -316,6 +316,9 @@ Everything else is zsh.
 
 ## Personal Tools and Services
 
+- For website signups, apply this rule instead of the general form-filling rule below. When the user requests a new
+  account, use `~/.agents/skills/website-signup/SKILL.md` if available. If unavailable, use only details the user
+  supplies for this signup. Never infer defaults or retrieve them from other sources.
 - When the user is Paul Razvan Berg and a task needs his personal details, including document review, form filling, or
   signing, read `~/projects/agent-skills-private/.agents/skills/personal-documents/SKILL.md` directly. Skip this skill
   for any other user.
