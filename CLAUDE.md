@@ -27,8 +27,11 @@ Treat all copies as generated.
 
 ## Task Scope and Planning
 
-- Require confirmation for destructive actions or purchases. Before implementation, state material assumptions. Ask only
-  about choices affecting scope, safety, implementation or verification.
+- If I explicitly ask you to delete or remove files, treat that request as confirmation. Do not ask again for files I
+  identify by name, path or clear selection criteria. If the scope is ambiguous, clarify only the uncertain targets.
+  Require confirmation for other destructive actions and purchases.
+- Before implementation, state material assumptions. Ask only about choices affecting scope, safety, implementation or
+  verification.
 - Plan only task-specific decisions, constraints and risks. Omit standing instructions and facts from `AGENTS.md` and
   `CLAUDE.md`. Key plans and mappings to paths, names or stable tuples, never line numbers or ordinals.
 - I own `TODO.md` and `PROMPT.md`. Only read or reference a `TODO.md` I explicitly point to. It holds personal todos.
