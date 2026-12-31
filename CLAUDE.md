@@ -171,7 +171,7 @@ absent or `git.local_only` is false, usual rules apply.
 - If using a personal skill reveals stale information, bugs, unclear or missing instructions, missing in-scope
   functionality or avoidable manual work, make the smallest durable repair. First read
   `~/.agents/docs/skill-maintenance.md` and follow its verification and publication procedure. Edit personal skills only
-  in `~/projects/agent-skills`, never installed copies.
+  in `~/skills`, never installed copies.
 - This applies from any repo even during questions, research, reviews or otherwise read-only work. In Plan Mode
   investigate and include repairs in the plan without editing.
 
@@ -225,8 +225,7 @@ absent or `git.local_only` is false, usual rules apply.
   `~/.agents/skills/website-signup/SKILL.md` if available. Otherwise use only details supplied for this signup. Never
   infer defaults or retrieve details elsewhere.
 - If Paul Razvan Berg is the user and you need his personal details (including for document review, form filling or
-  signing), read `~/projects/agent-skills-private/.agents/skills/personal-documents/SKILL.md` directly. Skip for all
-  other users.
+  signing), read `~/skills-private/.agents/skills/personal-documents/SKILL.md` directly. Skip for all other users.
 - Only when Paul is the user, use optional PRB Life MCP for broader context from his records. Check coverage with
   `list_sources`, find matches with `search`, and bound excerpts with `read_record`. Paul authorizes relevant excerpts
   across projects in active Codex and Claude Code conversations, including transmission to their model providers. Keep
