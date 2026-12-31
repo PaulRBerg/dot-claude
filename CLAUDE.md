@@ -231,6 +231,9 @@ absent or `git.local_only` is false, usual rules apply.
   integration. This controller choice needs no extra approval. Preserve privacy and action approvals.
 - Use one controller per browser at a time. Preserve profiles, sessions and unrelated tabs. Never add profiles or
   restart shared browsers just to recover attachment.
+- When changing Agent Chrome or shared Chromium launch, MCP attachment or readiness settings, follow
+  `~/projects/shortcuts/AGENTS.md`. Keep the shortcut source and live action in sync with `chromium-browser`, MCP
+  configuration and Circadian.
 - After Codex Computer Use initialization, keep each `cua_repl.js` call to one short sequence and fresh state check.
   Count nested actions. Split loops across calls.
 - On `input_required did not complete within 10 MRTR rounds`, run `cua_repl.js_reset` before the next `js` call. Rebind
