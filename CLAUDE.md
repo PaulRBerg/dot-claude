@@ -126,6 +126,9 @@ absent or `git.local_only` is false, usual rules apply.
 
 ## Implementation and Validation
 
+- Reserve backward compatibility for public work. In Circadian and every localhost site served by this Mac's Circadian
+  Caddyfile, update consumers in the same change instead of keeping legacy aliases or redirects. When a navigation label
+  changes, update its URL to match.
 - Change only necessary lines. Separate requested work from independent maintenance. Avoid speculative features,
   single-use abstractions, unnecessary options and impossible-case handling. Keep files under 1000 lines and test files
   under 2000, except Git-ignored files.
