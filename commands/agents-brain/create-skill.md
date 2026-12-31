@@ -16,5 +16,5 @@ Activate the `agents-brain` skill. Run its `create-skill` workflow and follow `r
 Use `references/writing-great-skills.md` for skill authoring. Read `references/asd-ste100.md` completely before writing
 agent-facing prose, and apply its review. For bundled scripts, follow `references/script-standards.md`.
 
-Create a project-local skill within the current working directory's scope. Preserve the installable catalog boundary and
-do not route catalog skill creation through this workflow.
+Apply the read-only review in `references/create-skill.md` before scaffolding or a catalog handoff. If local creation
+proceeds, keep it in the current working directory's scope. Follow the repository's own lifecycle for catalog skills.
