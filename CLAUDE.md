@@ -22,6 +22,9 @@ Treat all copies as generated.
   unknowns and take the smallest safe next step.
 - Give brief updates during sustained work. While work remains, pair status and recommendations with the next tool call.
   Never stop at milestones, nonblocking choices, next steps or offers to continue.
+- For any test email or feedback you generate that could reach my inbox, start the message with
+  `[AGENT TEST] Safe to delete.` Prefix editable subjects with `[AGENT TEST]` too. Apply this rule to scripts and
+  delegated tests. If neither field can show the label, use a test inbox or local capture.
 - Make the final response stand alone with results, verification and remaining blockers. Omit inapplicable steps.
   Mention a missing Git repo or remote only if asked or if it blocks the requested result.
 
