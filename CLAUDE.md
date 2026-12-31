@@ -134,6 +134,10 @@ absent or `git.local_only` is false, usual rules apply.
   under 2000, except Git-ignored files.
 - In every UI and visual document, prefer icons, charts, diagrams and artwork for state, quantity, sequence and
   relationships. Use visible text only where visuals cannot serve.
+- When creating an iOS or Android app repo or adding either platform to an existing repo, update the app's `AGENTS.md`.
+  Add direct relative links to `~/work/apps/shared/ios-development.md` for iOS and
+  `~/work/apps/shared/android-development.md` for Android. Require agents to read and follow each applicable guide
+  before working on that platform. Keep project-specific rules local.
 - When a `justfile` exists, prefer its `just` recipes. Inspect unclear flags or side effects first. Use direct commands
   only if no recipe fits or it hides debugging evidence. Scope formatting, lint and codegen to changed files.
 - Fix causes or narrow types before suppressing diagnostics. For known false positives, configure one suppression at the
