@@ -243,3 +243,5 @@ absent or `git.local_only` is false, usual rules apply.
   one-shots and resolved monitors. Use `just followup add` there for one-shot or dated follow-ups without writing a
   plist. Never create jobs via `crontab`, `at`, direct plists in `~/Library/LaunchAgents` or another repo. Exempt
   in-session waits and harness schedulers I invoke by name such as `/loop` and `/schedule`.
+- Group similar tasks into one Circadian follow-up when they share a schedule and workflow. Check `just followup list`
+  first and include new targets in a matching follow-up. Preserve each target's permissions and notification rules.
