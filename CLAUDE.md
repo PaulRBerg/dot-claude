@@ -58,6 +58,10 @@ Treat all copies as generated.
 - Assess complexity before starting. Use `$orchestration` for delegated research or implementation. Invoke it
   proactively for several independent workstreams, broad research across files or sources, or tasks benefiting from
   parallel exploration or independent review. Handle small, tightly coupled or strictly sequential tasks directly.
+- For direct calls, follow `~/.agents/skills/orchestration/references/direct-handoffs.md` even within a larger task.
+  - In Codex, run `ai-handoff fable` when I ask for advice, a review or a second opinion from Fable.
+  - In Claude Code, run `ai-handoff imagegen` for `$imagegen` or to generate or edit raster artwork unless I specify
+    another method. In Codex, use native `$imagegen`.
 
 ## Shared Worktrees and Git
 
