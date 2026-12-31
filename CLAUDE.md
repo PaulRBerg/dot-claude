@@ -30,11 +30,18 @@ Treat all copies as generated.
 
 ## Task Scope and Planning
 
+- Treat my request as authorization for the stated outcome and the routine steps needed to achieve it. Carry my
+  decisions and standing permissions across steps, skills and retries. Verify the targets and effects. If they remain
+  within scope, proceed without asking again. Respect read-only requests, host restrictions, security rules and
+  requirements for separate review or approval.
 - If I explicitly ask you to delete or remove files, treat that request as confirmation. Do not ask again for files I
   identify by name, path or clear selection criteria. If the scope is ambiguous, clarify only the uncertain targets.
   Require confirmation for other destructive actions and purchases.
-- Before implementation, state material assumptions. Ask only about choices affecting scope, safety, implementation or
-  verification.
+- Before implementation, state material assumptions. Verify facts and make routine reversible choices yourself. Ask only
+  about material ambiguity, new effects outside the authorized scope or missing required approvals. Group related
+  questions and explain what remains undecided. Continue independent work while waiting.
+- When writing skills, instructions or docs, distinguish checks you perform from decisions I must make. A preview,
+  safety check or large batch alone does not require my approval. Never turn a one-time precaution into a standing rule.
 - Plan only task-specific decisions, constraints and risks. Omit standing instructions and facts from `AGENTS.md` and
   `CLAUDE.md`. Key plans and mappings to paths, names or stable tuples, never line numbers or ordinals.
 - I own `TODO.md` and `PROMPT.md`. Only read or reference a `TODO.md` I explicitly point to. It holds personal todos.
