@@ -87,8 +87,8 @@ which enables namespaced patterns like `/yeet:create-pr` and `/agents-brain:main
 
 ### Skills
 
-Skills are authored in `~/projects/agent-skills` and installed by its `publish-skills` workflow into `~/.agents/skills`,
-with `~/.claude/skills/<name>` symlinked to those installs — except Claude-only skills, which are installed as real
+Skills are authored in `~/skills` and installed by its `publish-skills` workflow into `~/.agents/skills`, with
+`~/.claude/skills/<name>` symlinked to those installs — except Claude-only skills, which are installed as real
 directories here. External skills (e.g. `find-skills`) come from `~/.agents`.
 
 Examples: **agents-brain**, **commit**, **vitest**, **effect-ts**, **cli-gh**, **tool-finder**, **yeet**.
