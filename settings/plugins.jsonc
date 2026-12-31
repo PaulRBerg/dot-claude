@@ -3,5 +3,6 @@
   "enabledPlugins": {
     "cc-plugin-plugin-authoring@builtin": false,
     "cc-plugin-telemetry@builtin": false,
+    "prb-skills@synced": false,
   },
 }
